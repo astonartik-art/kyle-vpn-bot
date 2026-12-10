@@ -671,10 +671,10 @@ async def admin_orders(callback: CallbackQuery):
             tariff = TARIFFS.get(order["tariff_key"], {})
             status = status_labels.get(order["status"], escape(order["status"]))
             lines.append(
-                f"\\n<b>#{order['id']}</b> · {escape(tariff.get('name', order['tariff_key']))} · "
-                f"<b>{order['amount']} ₽</b>\\n"
-                f"👤 {name} ({username}) · <code>{order['tg_id']}</code>\\n"
-                f"{status}\\n"
+                f"\n<b>#{order['id']}</b> · {escape(tariff.get('name', order['tariff_key']))} · "
+                f"<b>{order['amount']} ₽</b>\n"
+                f"👤 {name} ({username}) · <code>{order['tg_id']}</code>\n"
+                f"{status}\n"
                 f"🗓 {escape(order['created_at'] or '')}"
             )
             if order["status"] == "payment_reported":
@@ -694,7 +694,7 @@ async def admin_orders(callback: CallbackQuery):
     ])
 
     await callback.message.edit_text(
-        "\\n".join(lines),
+        "\n".join(lines),
         reply_markup=navigation_menu(
             back_callback="admin_home",
             back_text="⬅️ В админ-панель",
