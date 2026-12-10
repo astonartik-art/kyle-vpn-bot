@@ -476,9 +476,11 @@ async def ensure_vpn_client(tg_id, expiry):
         "pbk": public_key, "fp": fingerprint, "sni": sni,
         "sid": short_id, "spx": spider_x, "flow": XUI_FLOW
     })
+    expiry_label = expiry.astimezone(timezone.utc).strftime("%d.%m.%Y")
+    profile_name = f"🇩🇪 Germany | KYLE VPN | До {expiry_label}"
     return (
         f"vless://{client_uuid}@{XUI_SERVER_ADDRESS}:{port}"
-        f"?{query}#{quote(f'🇩🇪 Germany | KYLE VPN | До {expiry.astimezone(timezone.utc).strftime("%d.%m.%Y")}')}"
+        f"?{query}#{quote(profile_name)}"
     )
 
 
