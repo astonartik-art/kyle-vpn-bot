@@ -44,7 +44,10 @@ def main_menu():
         [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
         [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
         [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
-        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
+        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")],
+        [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
+        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")],
+        [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")]
     ])
 
 
@@ -521,16 +524,36 @@ async def connection(callback: CallbackQuery):
 async def help_handler(event):
     text = (
         "🆘 <b>Поддержка KYLE VPN</b>\n\n"
-        "По вопросам оплаты и подключения "
-        "обращайся в службу поддержки.\n\n"
-        "Контакт поддержки добавим перед запуском."
+        "Проект пока находится на этапе настройки. Отдельный контакт "
+        "оператора поддержки будет опубликован перед запуском.\n\n"
+        "Пока можешь посмотреть ответы на частые вопросы на сайте "
+        "или вернуться в главное меню."
     )
+    support_menu = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="❔ Частые вопросы",
+            url="https://kyle-vpn-site.vercel.app/#faq"
+        )],
+        [InlineKeyboardButton(
+            text="ℹ️ О сервисе",
+            url="https://kyle-vpn-site.vercel.app/about.html"
+        )],
+        [InlineKeyboardButton(
+            text="🔐 Политика конфиденциальности",
+            url="https://kyle-vpn-site.vercel.app/privacy.html"
+        )],
+        [InlineKeyboardButton(
+            text="📄 Правила использования",
+            url="https://kyle-vpn-site.vercel.app/terms.html"
+        )],
+        [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")]
+    ])
 
     if isinstance(event, Message):
-        await event.answer(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.answer(text, reply_markup=support_menu, parse_mode="HTML")
     else:
         await event.message.edit_text(
-            text, reply_markup=main_menu(), parse_mode="HTML"
+            text, reply_markup=support_menu, parse_mode="HTML"
         )
         await event.answer()
 
