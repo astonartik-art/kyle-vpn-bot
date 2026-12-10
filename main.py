@@ -335,10 +335,10 @@ async def referral_command(message: Message):
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{message.from_user.id}"
     text = (
-        "👥 <b>Пригласи друга в KYLE VPN!</b>\\n\\n"
+        "👥 <b>Пригласи друга в KYLE VPN!</b>\n\n"
         "За каждого нового пользователя, который впервые запустит бота "
-        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\\n\\n"
-        f"🔗 Твоя ссылка:\\n<code>{link}</code>\\n\\n"
+        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\n\n"
+        f"🔗 Твоя ссылка:\n<code>{link}</code>\n\n"
         f"👤 Приглашено друзей: <b>{referrals_count}</b>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
