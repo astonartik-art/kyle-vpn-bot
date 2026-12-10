@@ -1691,42 +1691,88 @@ async def connection(callback: CallbackQuery):
     if subscription:
         try:
             active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
-        except ValueError:
+        except (ValueError, TypeError):
             pass
 
     if active:
-        vpn_link, vpn_error = await vpn_link_or_error(
-            callback.from_user.id, datetime.fromisoformat(subscription)
-        )
-        vpn_details = (
-            f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
-            if vpn_link else f"\n⚠️ {vpn_error}"
-        )
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
-            "📱 Лимит: до 3 одновременных IP-подключений."
-            + vpn_details
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🟢 Подписка активна.\\n"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+            "Выбери режим подключения:"
         )
+        rows = [
+            [InlineKeyboardButton(text="🇩🇪 Обычный VPN", callback_data="connection_normal")],
+            [InlineKeyboardButton(text="🟢 Белые списки · настройка", callback_data="connection_whitelist")]
+        ]
     else:
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🔴 Активной подписки пока нет.\n\n"
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🔴 Активной подписки пока нет.\\n\\n"
             "Выбери тариф или активируй пробный период."
         )
+        rows = [[InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")]]
 
     await callback.message.edit_text(
         text,
-        reply_markup=navigation_menu(extra_rows=[[
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
-        ]]),
+        reply_markup=navigation_menu(extra_rows=rows),
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.callback_query(F.data == "connection_normal")
+async def connection_normal(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+    subscription = user["subscription_until"] if user else None
+    active = False
+    if subscription:
+        try:
+            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
+        except (ValueError, TypeError):
+            pass
+
+    if not active:
+        await callback.answer("Активной подписки нет.", show_alert=True)
+        return
+
+    vpn_link, vpn_error = await vpn_link_or_error(
+        callback.from_user.id, datetime.fromisoformat(subscription)
+    )
+    vpn_details = (
+        f"\\n🔗 <b>Ссылка для Happ:</b>\\n<code>{escape(vpn_link)}</code>"
+        if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+    )
+    await callback.message.edit_text(
+        "🇩🇪 <b>ОБЫЧНЫЙ VPN KYLE VPN</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "🟢 Подключение использует текущий рабочий сервер.\\n"
+        f"📅 Подписка до: <b>{format_date(subscription)}</b>\\n"
+        "📱 Лимит: до 3 одновременных IP-подключений."
+        + vpn_details,
+        reply_markup=navigation_menu(back_callback="connection"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "connection_whitelist")
+async def connection_whitelist(callback: CallbackQuery):
+    await callback.message.edit_text(
+        "🟢 <b>РЕЖИМ «БЕЛЫЕ СПИСКИ»</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "⚙️ Режим пока не настроен.\\n\\n"
+        "Сейчас у KYLE VPN один сервер. Если мобильный оператор блокирует доступ к его адресу, "
+        "вторая ссылка на тот же сервер не станет отдельным разрешённым подключением.\\n\\n"
+        "Чтобы этот режим действительно работал, нужен отдельный способ подключения, "
+        "официально доступный в сети оператора. Обычный VPN продолжает работать как прежде.",
+        reply_markup=navigation_menu(back_callback="connection"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 
 @dp.message(Command("help"))
 @dp.callback_query(F.data == "help")
