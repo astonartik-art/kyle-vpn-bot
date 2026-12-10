@@ -25,7 +25,7 @@ ADMIN_ID = os.getenv("ADMIN_ID")
 DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
 LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
-REFERRAL_REWARD = 10
+REFERRAL_REWARD_DAYS = 1
 
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
@@ -42,7 +42,7 @@ TARIFFS = {
 
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="👥 ПРИГЛАСИТЬ ДРУГА • +10 ₽", callback_data="referral")],
+        [InlineKeyboardButton(text="👥 ПРИГЛАСИТЬ ДРУГА • +1 ДЕНЬ", callback_data="referral")],
         [InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop")],
         [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
         [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
@@ -164,11 +164,28 @@ async def register_user(user, referrer_id=None):
         rewarded = False
 
         if is_new and referrer_exists:
+            cursor = await db.execute(
+                "SELECT subscription_until FROM users WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            referrer = await cursor.fetchone()
+            now = datetime.now(timezone.utc)
+            start_at = now
+
+            if referrer and referrer[0]:
+                try:
+                    current_end = datetime.fromisoformat(referrer[0])
+                    if current_end > now:
+                        start_at = current_end
+                except ValueError:
+                    pass
+
+            new_end = start_at + timedelta(days=REFERRAL_REWARD_DAYS)
             await db.execute("""
                 UPDATE users
-                SET balance = balance + ?
+                SET subscription_until = ?
                 WHERE tg_id = ?
-            """, (REFERRAL_REWARD, referrer_id))
+            """, (new_end.isoformat(), referrer_id))
 
             rewarded = True
 
@@ -259,7 +276,7 @@ async def start(message: Message):
         "Твой личный VPN-сервис.\n"
         "Покупай подписку и управляй подключением прямо здесь.\n\n"
         "🎁 Попробуй сервис бесплатно в течение 24 часов!\n"
-        "👥 Приглашай друзей и получай 10 ₽ за каждого!\n\n"
+        "👥 Приглашай друзей и получай +1 день подписки за каждого!\n\n"
         "Выбери нужный раздел:"
     )
 
@@ -317,14 +334,12 @@ async def referral_command(message: Message):
 
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{message.from_user.id}"
-    balance = user["balance"] or 0
     text = (
         "👥 <b>Пригласи друга в KYLE VPN!</b>\\n\\n"
         "За каждого нового пользователя, который впервые запустит бота "
-        "по твоей ссылке, ты получишь <b>10 ₽</b> на внутренний баланс.\\n\\n"
+        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\\n\\n"
         f"🔗 Твоя ссылка:\\n<code>{link}</code>\\n\\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>\\n"
-        f"💰 Заработано: <b>{balance} ₽</b>"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
@@ -354,16 +369,13 @@ async def referral(callback: CallbackQuery):
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{callback.from_user.id}"
 
-    balance = user["balance"] or 0
-
     text = (
         "👥 <b>Пригласи друга в KYLE VPN!</b>\n\n"
         "За каждого нового пользователя, который впервые запустит бота "
-        "по твоей ссылке, ты получишь <b>10 ₽</b> на внутренний баланс.\n\n"
+        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\n\n"
         f"🔗 Твоя ссылка:\n<code>{link}</code>\n\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n"
-        f"💰 Заработано: <b>{balance} ₽</b>\n\n"
-        "Отправь ссылку друзьям и получай бонусы!"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
+        "Отправь ссылку друзьям и получай дополнительные дни подписки!"
     )
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
