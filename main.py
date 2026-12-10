@@ -624,6 +624,118 @@ async def grant_subscription(message: Message):
         pass
 
 
+@dp.message(Command("admin"))
+async def admin_panel(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎁 Выдать / продлить подписку", callback_data="admin_grant_help")],
+        [InlineKeyboardButton(text="🔎 Проверить подписку", callback_data="admin_check_help")],
+        [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")]
+    ])
+    await message.answer(
+        "🛠 <b>Панель администратора KYLE VPN</b>\\n\\nВыбери действие:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "admin_grant_help")
+async def admin_grant_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🎁 <b>Выдать или продлить подписку</b>\\n\\n"
+        "Отправь команду в формате:\\n"
+        "<code>/grant TELEGRAM_ID ДНИ</code>\\n"
+        "Например: <code>/grant 123456789 30</code>\\n\\n"
+        "Срок добавится к текущей подписке, если она ещё активна.",
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "admin_check_help")
+async def admin_check_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🔎 Чтобы проверить подписку, отправь:\\n"
+        "<code>/check TELEGRAM_ID</code>\\n"
+        "Например: <code>/check 123456789</code>",
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.message(Command("check"))
+async def check_subscription(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer("Формат: /check TELEGRAM_ID")
+        return
+
+    try:
+        target_id = int(parts[1])
+    except ValueError:
+        await message.answer("Укажи корректный Telegram ID.")
+        return
+
+    user = await get_user(target_id)
+    if not user:
+        await message.answer("Пользователь не найден в базе бота.")
+        return
+
+    until = user["subscription_until"]
+    active = False
+    if until:
+        try:
+            active = datetime.fromisoformat(until) > datetime.now(timezone.utc)
+        except ValueError:
+            pass
+
+    await message.answer(
+        "🔎 <b>Статус подписки</b>\\n\\n"
+        f"Telegram ID: <code>{target_id}</code>\\n"
+        f"Пользователь: {escape(user['first_name'] or 'Без имени')}\\n"
+        f"Статус: {'🟢 Активна' if active else '🔴 Не активна'}\\n"
+        f"Действует до: {format_date(until) if until else 'Нет подписки'}",
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "admin_stats")
+async def admin_stats_button(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute("SELECT COUNT(*) FROM users")
+        users_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL AND subscription_until > ?",
+            (datetime.now(timezone.utc).isoformat(),)
+        )
+        active_count = (await cursor.fetchone())[0]
+
+    await callback.message.answer(
+        "📊 <b>Статистика KYLE VPN</b>\\n\\n"
+        f"👥 Всего пользователей: <b>{users_count}</b>\\n"
+        f"🟢 Активных подписок: <b>{active_count}</b>",
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
 @dp.message(Command("stats"))
 async def admin_stats(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
@@ -663,6 +775,8 @@ async def main():
         BotCommand(command="profile", description="Личный кабинет"),
         BotCommand(command="referral", description="Пригласить друга и получить 10 ₽"),
         BotCommand(command="help", description="Поддержка"),
+        BotCommand(command="admin", description="Админ-панель"),
+        BotCommand(command="check", description="Администратор: проверить подписку"),
         BotCommand(command="grant", description="Администратор: выдать тестовую подписку"),
         BotCommand(command="stats", description="Администратор: статистика"),
         BotCommand(command="myid", description="Показать мой Telegram ID")
