@@ -4,6 +4,7 @@ import os
 import aiosqlite
 
 from datetime import datetime, timedelta, timezone
+from html import escape
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
@@ -17,6 +18,7 @@ from aiogram.types import (
 
 TOKEN = os.getenv("BOT_TOKEN")
 DB_NAME = "kyle_vpn.db"
+REFERRAL_REWARD = 10
 
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
@@ -35,6 +37,7 @@ def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop")],
         [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
+        [InlineKeyboardButton(text="👥 Пригласить друга", callback_data="referral")],
         [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
         [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
         [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
@@ -68,10 +71,72 @@ async def init_db():
                 first_name TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 trial_used INTEGER DEFAULT 0,
-                subscription_until TEXT
+                subscription_until TEXT,
+                balance INTEGER DEFAULT 0,
+                referred_by INTEGER
             )
         """)
+
+        # Добавляем новые поля, если база уже существовала
+        cursor = await db.execute("PRAGMA table_info(users)")
+        columns = [row[1] for row in await cursor.fetchall()]
+
+        if "balance" not in columns:
+            await db.execute(
+                "ALTER TABLE users ADD COLUMN balance INTEGER DEFAULT 0"
+            )
+
+        if "referred_by" not in columns:
+            await db.execute(
+                "ALTER TABLE users ADD COLUMN referred_by INTEGER"
+            )
+
         await db.commit()
+
+
+async def register_user(user, referrer_id=None):
+    """Регистрирует нового пользователя и начисляет бонус пригласившему."""
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+
+        referrer_exists = False
+
+        if referrer_id and referrer_id != user.id:
+            cursor = await db.execute(
+                "SELECT tg_id FROM users WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            referrer_exists = await cursor.fetchone() is not None
+
+        referred_by = referrer_id if referrer_exists else None
+
+        cursor = await db.execute("""
+            INSERT OR IGNORE INTO users
+                (tg_id, username, first_name, referred_by)
+            VALUES (?, ?, ?, ?)
+        """, (
+            user.id,
+            user.username,
+            user.first_name,
+            referred_by
+        ))
+
+        is_new = cursor.rowcount == 1
+        rewarded = False
+
+        if is_new and referrer_exists:
+            await db.execute("""
+                UPDATE users
+                SET balance = balance + ?
+                WHERE tg_id = ?
+            """, (REFERRAL_REWARD, referrer_id))
+
+            rewarded = True
+
+        await db.commit()
+
+    return rewarded
 
 
 async def save_user(user):
@@ -136,14 +201,35 @@ def format_date(value):
 
 @dp.message(CommandStart())
 async def start(message: Message):
-    await save_user(message.from_user)
+    referrer_id = None
 
-    await message.answer(
+    parts = (message.text or "").split(maxsplit=1)
+
+    if len(parts) > 1 and parts[1].startswith("ref_"):
+        try:
+            referrer_id = int(parts[1][4:])
+        except ValueError:
+            pass
+
+    rewarded = await register_user(
+        message.from_user,
+        referrer_id
+    )
+
+    welcome = (
         "🛡 <b>Добро пожаловать в KYLE VPN!</b>\n\n"
         "Твой личный VPN-сервис.\n"
         "Покупай подписку и управляй подключением прямо здесь.\n\n"
-        "🎁 Попробуй сервис бесплатно в течение 24 часов!\n\n"
-        "Выбери нужный раздел:",
+        "🎁 Попробуй сервис бесплатно в течение 24 часов!\n"
+        "👥 Приглашай друзей и получай 10 ₽ за каждого!\n\n"
+        "Выбери нужный раздел:"
+    )
+
+    if rewarded:
+        welcome += "\n\n🎉 Твой друг пригласил тебя в KYLE VPN!"
+
+    await message.answer(
+        welcome,
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -177,6 +263,55 @@ async def shop(event):
         await event.answer()
 
 
+@dp.callback_query(F.data == "referral")
+async def referral(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (callback.from_user.id,)
+        )
+        referrals_count = (await cursor.fetchone())[0]
+
+    me = await bot.get_me()
+    link = f"https://t.me/{me.username}?start=ref_{callback.from_user.id}"
+
+    balance = user["balance"] or 0
+
+    text = (
+        "👥 <b>Пригласи друга в KYLE VPN!</b>\n\n"
+        "За каждого нового пользователя, который впервые запустит бота "
+        "по твоей ссылке, ты получишь <b>10 ₽</b> на внутренний баланс.\n\n"
+        f"🔗 Твоя ссылка:\n<code>{link}</code>\n\n"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n"
+        f"💰 Заработано: <b>{balance} ₽</b>\n\n"
+        "Отправь ссылку друзьям и получай бонусы!"
+    )
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="📤 Поделиться ссылкой",
+            url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
+        )],
+        [InlineKeyboardButton(
+            text="⬅️ Главное меню",
+            callback_data="home"
+        )]
+    ])
+
+    await callback.message.edit_text(
+        text,
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
 @dp.callback_query(F.data == "trial")
 async def trial(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
@@ -192,7 +327,10 @@ async def trial(callback: CallbackQuery):
         )
         return
 
-    end = await activate_subscription(callback.from_user.id, TRIAL_HOURS / 24)
+    end = await activate_subscription(
+        callback.from_user.id,
+        TRIAL_HOURS / 24
+    )
 
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("""
@@ -271,9 +409,10 @@ async def profile(event):
 
     text = (
         "👤 <b>Личный кабинет KYLE VPN</b>\n\n"
-        f"Имя: {user['first_name'] or 'Пользователь'}\n"
+        f"Имя: {escape(user['first_name'] or 'Пользователь')}\n"
         f"Telegram ID: <code>{event.from_user.id}</code>\n"
-        f"Пробный период: {'Использован' if user['trial_used'] else 'Доступен'}\n\n"
+        f"Пробный период: {'Использован' if user['trial_used'] else 'Доступен'}\n"
+        f"💰 Баланс: <b>{user['balance'] or 0} ₽</b>\n\n"
         f"Подписка: {status}"
     )
 
@@ -289,14 +428,16 @@ async def profile(event):
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
-
     subscription = user["subscription_until"] if user else None
 
     active = False
 
     if subscription:
         try:
-            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
+            active = (
+                datetime.fromisoformat(subscription)
+                > datetime.now(timezone.utc)
+            )
         except ValueError:
             pass
 
