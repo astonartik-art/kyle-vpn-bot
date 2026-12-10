@@ -853,27 +853,61 @@ async def profile(event):
     if subscription:
         try:
             active = datetime.fromisoformat(subscription) > now
-        except ValueError:
+        except (ValueError, TypeError):
             pass
 
-    if active:
-        status = f"🟢 Активна до {format_date(subscription)}"
-    else:
-        status = "🔴 Не активна"
+    status = (
+        f"🟢 Активна до {format_date(subscription)}"
+        if active else "🔴 Не активна"
+    )
+    traffic_text = "\n📊 Трафик: пока нет данных"
+    activity_text = "\n📡 Статус соединения: нет данных"
+    try:
+        rows, _, _, _, _ = await get_monitoring_snapshot()
+        own = next(
+            (item for item in rows if int(item["tg_id"]) == int(event.from_user.id)),
+            None
+        )
+        if own:
+            total = own["up"] + own["down"]
+            traffic_text = (
+                f"\n📊 Использовано трафика: <b>{format_traffic_bytes(total)}</b>"
+                f"\n⬆️ Отправлено: {format_traffic_bytes(own['up'])}"
+                f"\n⬇️ Получено: {format_traffic_bytes(own['down'])}"
+            )
+            if own["online"]:
+                activity_text = "\n📡 Статус соединения: 🟢 Сейчас онлайн"
+            else:
+                activity_text = (
+                    "\n📡 Статус соединения: ⚪ Не в сети"
+                    f"\n🕓 Последняя активность: {format_last_online(own['last_online'])}"
+                )
+    except Exception as exc:
+        print(f"Profile monitoring lookup failed for {event.from_user.id}: {str(exc)[:180]}")
+
+    access_note = ""
+    if int(user["vpn_disabled"] or 0):
+        access_note = "\n🚫 VPN-доступ отключён администратором"
 
     text = (
-        "👤 <b>ЛИЧНЫЙ КАБИНЕТ</b>\n"
+        "👤 <b>ЛИЧНЫЙ КАБИНЕТ KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
         f"ID: <code>{event.from_user.id}</code>\n\n"
-        f"📡 Подписка: <b>{status}</b>\n"
+        f"📡 Подписка: <b>{status}</b>"
+        f"{access_note}"
+        f"{traffic_text}"
+        f"{activity_text}\n\n"
         f"🎁 Пробный период: <b>{'Использован' if user['trial_used'] else 'Доступен'}</b>\n"
         f"👥 Приглашено друзей: <b>{await referral_count(event.from_user.id)}</b>"
     )
-    keyboard = navigation_menu(extra_rows=[[
-        InlineKeyboardButton(text="🛒 Выбрать тариф", callback_data="shop"),
-        InlineKeyboardButton(text="🌍 Подключения", callback_data="connection")
-    ]])
+    keyboard = navigation_menu(extra_rows=[
+        [
+            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
+            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+        ],
+        [InlineKeyboardButton(text="🛒 Выбрать тариф", callback_data="shop")]
+    ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
