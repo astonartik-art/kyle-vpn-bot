@@ -518,6 +518,14 @@ async def help_handler(event):
         await event.answer()
 
 
+@dp.message(Command("myid"))
+async def my_id(message: Message):
+    await message.answer(
+        f"Твой Telegram ID: <code>{message.from_user.id}</code>",
+        parse_mode="HTML"
+    )
+
+
 @dp.message(Command("grant"))
 async def grant_subscription(message: Message):
     """Admin-only manual subscription activation for testing and support."""
@@ -613,7 +621,8 @@ async def main():
         BotCommand(command="referral", description="Пригласить друга и получить 10 ₽"),
         BotCommand(command="help", description="Поддержка"),
         BotCommand(command="grant", description="Администратор: выдать тестовую подписку"),
-        BotCommand(command="stats", description="Администратор: статистика")
+        BotCommand(command="stats", description="Администратор: статистика"),
+        BotCommand(command="myid", description="Показать мой Telegram ID")
     ])
 
     print("KYLE VPN запущен!")
