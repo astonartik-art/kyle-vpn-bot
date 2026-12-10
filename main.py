@@ -351,9 +351,10 @@ async def admin_home(callback: CallbackQuery):
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     text = (
-        "🛒 <b>Магазин KYLE VPN</b>\n\n"
-        "Выбери подходящий тариф. Оплата проходит прямо здесь "
-        "в Telegram Stars (⭐)."
+        "🛒 <b>ТАРИФЫ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Выбери срок подписки. Оплата проходит безопасно внутри Telegram Stars.\n\n"
+        "⭐ После оплаты срок подписки автоматически добавится к текущему."
     )
 
     if isinstance(event, Message):
@@ -739,7 +740,8 @@ async def grant_subscription(message: Message):
     if len(parts) != 3:
         await message.answer(
             "Формат: /grant TELEGRAM_ID ДНИ\n"
-            "Пример: /grant 123456789 30"
+            "Пример: /grant 123456789 30",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
         )
         return
 
@@ -749,14 +751,18 @@ async def grant_subscription(message: Message):
         if target_id <= 0 or days < 1 or days > 3650:
             raise ValueError
     except ValueError:
-        await message.answer("Укажи корректный Telegram ID и срок от 1 до 3650 дней.")
+        await message.answer(
+            "Укажи корректный Telegram ID и срок от 1 до 3650 дней.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
         return
 
     user = await get_user(target_id)
     if not user:
         await message.answer(
             "Пользователь ещё не запускал бота. "
-            "Попроси его нажать /start, затем повтори команду."
+            "Попроси его нажать /start, затем повтори команду.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
         )
         return
 
@@ -768,6 +774,7 @@ async def grant_subscription(message: Message):
         f"До: <b>{format_date(end.isoformat())}</b>\n\n"
         "Пока это только статус в боте — реальный VPN-доступ "
         "появится после подключения сервера.",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
 
@@ -846,18 +853,27 @@ async def check_subscription(message: Message):
 
     parts = (message.text or "").split()
     if len(parts) != 2:
-        await message.answer("Формат: /check TELEGRAM_ID")
+        await message.answer(
+            "Формат: /check TELEGRAM_ID",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
         return
 
     try:
         target_id = int(parts[1])
     except ValueError:
-        await message.answer("Укажи корректный Telegram ID.")
+        await message.answer(
+            "Укажи корректный Telegram ID.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
         return
 
     user = await get_user(target_id)
     if not user:
-        await message.answer("Пользователь не найден в базе бота.")
+        await message.answer(
+            "Пользователь не найден в базе бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
         return
 
     until = user["subscription_until"]
@@ -874,6 +890,7 @@ async def check_subscription(message: Message):
         f"Пользователь: {escape(user['first_name'] or 'Без имени')}\n"
         f"Статус: {'🟢 Активна' if active else '🔴 Не активна'}\n"
         f"Действует до: {format_date(until) if until else 'Нет подписки'}",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
 
@@ -971,7 +988,8 @@ async def admin_stats(message: Message):
         "📊 <b>Статистика KYLE VPN</b>\n\n"
         f"👥 Всего пользователей: <b>{users_count}</b>\n"
         f"🟢 Активных подписок: <b>{active_count}</b>\n"
-        f"💰 Начислено реферальных бонусов на балансах: <b>{referral_balance} ₽</b>",
+        f"💰 Старые бонусы на балансах: <b>{referral_balance} ₽</b>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
 
