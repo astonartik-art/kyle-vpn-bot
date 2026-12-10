@@ -4,6 +4,7 @@ import os
 import sqlite3
 import secrets
 import aiosqlite
+import aiohttp
 
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -268,6 +269,52 @@ def format_date(value):
         return dt.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
     except (ValueError, TypeError):
         return "Неизвестно"
+
+
+XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
+XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
+XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
+
+
+async def xui_get_inbound():
+    if not XUI_BASE_URL or not XUI_API_TOKEN:
+        raise RuntimeError("Не заданы XUI_BASE_URL или XUI_API_TOKEN в Railway")
+    url = f"{XUI_BASE_URL}/panel/api/inbounds/get/{int(XUI_INBOUND_ID)}"
+    headers = {"Authorization": f"Bearer {XUI_API_TOKEN}"}
+    timeout = aiohttp.ClientTimeout(total=20)
+    connector = aiohttp.TCPConnector(ssl=False)
+    async with aiohttp.ClientSession(
+        headers=headers, timeout=timeout, connector=connector
+    ) as session:
+        async with session.get(url) as response:
+            raw = await response.text()
+            if response.status >= 400:
+                raise RuntimeError(f"HTTP {response.status}: {raw[:200]}")
+            try:
+                data = await response.json(content_type=None)
+            except Exception:
+                raise RuntimeError("Панель вернула не JSON — проверь XUI_BASE_URL")
+    if not data.get("success"):
+        raise RuntimeError(data.get("msg") or "3X-UI API отклонил запрос")
+    inbound = data.get("obj") or {}
+    if isinstance(inbound, list):
+        inbound = inbound[0] if inbound else {}
+    if not inbound:
+        raise RuntimeError("Inbound с таким ID не найден")
+    try:
+        stream = inbound.get("streamSettings") or {}
+        if isinstance(stream, str):
+            stream = json.loads(stream)
+        security = stream.get("security", "unknown")
+    except Exception:
+        security = "unknown"
+    return {
+        "id": inbound.get("id"),
+        "remark": inbound.get("remark") or "без названия",
+        "port": inbound.get("port"),
+        "protocol": inbound.get("protocol"),
+        "security": security
+    }
 
 
 @dp.message(CommandStart())
@@ -720,6 +767,29 @@ async def help_handler(event):
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
+
+@dp.message(Command("xuitest"))
+async def xui_test(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    try:
+        inbound = await xui_get_inbound()
+        await message.answer(
+            "✅ <b>Связь с 3X-UI работает!</b>\\n"
+            f"Подключение: <b>{escape(str(inbound['remark']))}</b>\\n"
+            f"ID: <code>{inbound['id']}</code> · Порт: <code>{inbound['port']}</code>\\n"
+            f"Протокол: <code>{escape(str(inbound['protocol']))}</code> · Защита: <code>{escape(str(inbound['security']))}</code>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"3X-UI connection test failed: {str(exc)[:300]}")
+        await message.answer(
+            "❌ Не удалось связаться с 3X-UI. Проверь XUI_BASE_URL, токен и Web Base Path в Railway.\\n"
+            f"Причина: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+
 
 @dp.message(Command("myid"))
 async def my_id(message: Message):
