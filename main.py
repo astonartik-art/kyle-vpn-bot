@@ -65,7 +65,8 @@ def control_keyboard():
             [KeyboardButton(text="🛒 Купить подписку"), KeyboardButton(text="🎁 Пробный период")],
             [KeyboardButton(text="👤 Личный кабинет"), KeyboardButton(text="🌍 Мои подключения")],
             [KeyboardButton(text="👥 Пригласить друга"), KeyboardButton(text="🎟 Промокоды")],
-            [KeyboardButton(text="🆘 Поддержка"), KeyboardButton(text="🏠 Главное меню")],
+            [KeyboardButton(text="🆘 Поддержка"), KeyboardButton(text="🎟 Промокоды")],
+            [KeyboardButton(text="⬅️ Назад"), KeyboardButton(text="🏠 Главное меню")],
             [KeyboardButton(text="▶️ Start")]
         ],
         resize_keyboard=True,
@@ -1837,6 +1838,19 @@ async def bottom_referral(message: Message):
 @dp.message(F.text == "🆘 Поддержка")
 async def bottom_help(message: Message):
     await help_handler(message)
+
+
+@dp.message(F.text == "⬅️ Назад")
+async def bottom_back(message: Message):
+    # Универсальная кнопка возврата на главный экран меню.
+    await message.answer(
+        "🛡 <b>K Y L E   V P N</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
+        "Выбери раздел в нижнем меню или воспользуйся кнопками ниже.",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
 
 
 @dp.message(F.text == "🏠 Главное меню")
