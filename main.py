@@ -603,13 +603,13 @@ async def admin_home(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_help")
 async def promo_help(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "Введи команду и свой код одним сообщением:\\n"
-        "<code>/promo KYLE2026</code>\\n\\n"
+        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Введи команду и свой код одним сообщением:\n"
+        "<code>/promo KYLE2026</code>\n\n"
         "Если код действителен, бонусные дни автоматически добавятся к подписке.",
-        reply_markup=navigation_menu()
-        , parse_mode="HTML"
+        reply_markup=navigation_menu(),
+        parse_mode="HTML"
     )
     await callback.answer()
 
@@ -694,13 +694,13 @@ async def redeem_promo(message: Message):
 
         link, error = await vpn_link_or_error(message.from_user.id, new_end)
         result = (
-            f"\\n🔗 Ссылка для Happy:\\n<code>{escape(link)}</code>"
-            if link else f"\\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
+            f"\n🔗 Ссылка для Happy:\n<code>{escape(link)}</code>"
+            if link else f"\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
         )
         await message.answer(
-            "🎉 <b>ПРОМОКОД АКТИВИРОВАН!</b>\\n"
-            f"🎟 Код: <b>{escape(code)}</b>\\n"
-            f"➕ Начислено дней: <b>{int(promo['days'])}</b>\\n"
+            "🎉 <b>ПРОМОКОД АКТИВИРОВАН!</b>\n"
+            f"🎟 Код: <b>{escape(code)}</b>\n"
+            f"➕ Начислено дней: <b>{int(promo['days'])}</b>\n"
             f"📅 Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
             + result,
             parse_mode="HTML",
@@ -717,14 +717,14 @@ async def admin_promo_help(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     await callback.message.answer(
-        "🎟 <b>УПРАВЛЕНИЕ ПРОМОКОДАМИ</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "<b>Создать:</b>\\n"
-        "<code>/promocreate CODE DAYS USES</code>\\n"
-        "Например: <code>/promocreate KYLE2026 7 100</code>\\n\\n"
-        "<b>Создать с датой окончания (UTC):</b>\\n"
-        "<code>/promocreate CODE DAYS USES YYYY-MM-DD</code>\\n\\n"
-        "<b>Список и статистика:</b> <code>/promos</code>\\n"
+        "🎟 <b>УПРАВЛЕНИЕ ПРОМОКОДАМИ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "<b>Создать:</b>\n"
+        "<code>/promocreate CODE DAYS USES</code>\n"
+        "Например: <code>/promocreate KYLE2026 7 100</code>\n\n"
+        "<b>Создать с датой окончания (UTC):</b>\n"
+        "<code>/promocreate CODE DAYS USES YYYY-MM-DD</code>\n\n"
+        "<b>Список и статистика:</b> <code>/promos</code>\n"
         "Промокод можно активировать один раз на пользователя.",
         reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
@@ -740,7 +740,7 @@ async def create_promo(message: Message):
     parts = (message.text or "").split()
     if len(parts) not in (4, 5):
         await message.answer(
-            "Формат: /promocreate CODE DAYS USES [YYYY-MM-DD]\\n"
+            "Формат: /promocreate CODE DAYS USES [YYYY-MM-DD]\n"
             "Пример: /promocreate KYLE2026 7 100"
         )
         return
@@ -779,10 +779,10 @@ async def create_promo(message: Message):
         return
 
     await message.answer(
-        "✅ <b>Промокод создан!</b>\\n"
-        f"🎟 Код: <code>{escape(code)}</code>\\n"
-        f"➕ Бонус: <b>{days} дней</b>\\n"
-        f"🔢 Активаций: <b>до {uses}</b>\\n"
+        "✅ <b>Промокод создан!</b>\n"
+        f"🎟 Код: <code>{escape(code)}</code>\n"
+        f"➕ Бонус: <b>{days} дней</b>\n"
+        f"🔢 Активаций: <b>до {uses}</b>\n"
         f"⌛ До: <b>{format_date(expires_at) if expires_at else 'без срока'}</b>",
         parse_mode="HTML"
     )
@@ -808,10 +808,10 @@ async def list_promos(message: Message):
         if promo["expires_at"] and datetime.fromisoformat(promo["expires_at"]) <= datetime.now(timezone.utc):
             state = "⌛ истёк"
         lines.append(
-            f"• <code>{escape(promo['code'])}</code> — +{promo['days']} дн.\\n"
+            f"• <code>{escape(promo['code'])}</code> — +{promo['days']} дн.\n"
             f"  Использовано: {promo['uses_count']}/{promo['max_uses']} · {state}"
         )
-    await message.answer("\\n".join(lines), parse_mode="HTML")
+    await message.answer("\n".join(lines), parse_mode="HTML")
 
 
 @dp.message(Command("shop"))
