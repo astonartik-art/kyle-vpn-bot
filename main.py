@@ -926,47 +926,10 @@ async def connection(callback: CallbackQuery):
 
     await callback.message.edit_text(
         text,
-        reply_markup=navigation_menu(extra_rows=[
-            [
-                InlineKeyboardButton(text="🌐 Обычный VPN", callback_data="connection"),
-                InlineKeyboardButton(text="📋 Белые списки", callback_data="whitelist_info")
-            ],
-            [
-                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-                InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
-            ]
-        ]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
-@dp.callback_query(F.data == "whitelist_info")
-async def whitelist_info(callback: CallbackQuery):
-    text = (
-        "📋 <b>РЕЖИМ БЕЛОГО СПИСКА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Этот режим предназначен для ситуаций, когда мобильный оператор "
-        "ограничивает доступ к интернету и оставляет доступ только к разрешённым ресурсам.\n\n"
-        "<b>Как попробовать:</b>\n"
-        "1. Отключи подключение KYLE VPN в Happy.\n"
-        "2. Убедись, что мобильная сеть работает в режиме 4G/LTE.\n"
-        "3. Открой сервис, который оператор разрешает во время ограничений.\n\n"
-        "⚠️ <b>Важно:</b> этот режим не является VPN-туннелем и не добавляет "
-        "Telegram, TikTok или другие приложения в белый список оператора. "
-        "Доступность сервисов определяет сам оператор. Если VPN-сервер или VPN-трафик "
-        "заблокирован, профиль Happy не сможет обойти это ограничение.\n\n"
-        "Чтобы вернуться к обычному VPN, снова включи подключение KYLE VPN в Happy."
-    )
-    await callback.message.edit_text(
-        text,
-        reply_markup=navigation_menu(
-            back_callback="connection",
-            back_text="⬅️ К подключениям",
-            extra_rows=[[
-                InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/denisabi")
-            ]]
-        ),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+        ]]),
         parse_mode="HTML"
     )
     await callback.answer()
