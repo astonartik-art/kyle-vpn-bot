@@ -636,7 +636,7 @@ async def admin_panel(message: Message):
         [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")]
     ])
     await message.answer(
-        "🛠 <b>Панель администратора KYLE VPN</b>\\n\\nВыбери действие:",
+        "🛠 <b>Панель администратора KYLE VPN</b>\n\nВыбери действие:",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
@@ -648,10 +648,10 @@ async def admin_grant_help(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     await callback.message.answer(
-        "🎁 <b>Выдать или продлить подписку</b>\\n\\n"
-        "Отправь команду в формате:\\n"
-        "<code>/grant TELEGRAM_ID ДНИ</code>\\n"
-        "Например: <code>/grant 123456789 30</code>\\n\\n"
+        "🎁 <b>Выдать или продлить подписку</b>\n\n"
+        "Отправь команду в формате:\n"
+        "<code>/grant TELEGRAM_ID ДНИ</code>\n"
+        "Например: <code>/grant 123456789 30</code>\n\n"
         "Срок добавится к текущей подписке, если она ещё активна.",
         parse_mode="HTML"
     )
@@ -664,8 +664,8 @@ async def admin_check_help(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     await callback.message.answer(
-        "🔎 Чтобы проверить подписку, отправь:\\n"
-        "<code>/check TELEGRAM_ID</code>\\n"
+        "🔎 Чтобы проверить подписку, отправь:\n"
+        "<code>/check TELEGRAM_ID</code>\n"
         "Например: <code>/check 123456789</code>",
         parse_mode="HTML"
     )
@@ -703,10 +703,10 @@ async def check_subscription(message: Message):
             pass
 
     await message.answer(
-        "🔎 <b>Статус подписки</b>\\n\\n"
-        f"Telegram ID: <code>{target_id}</code>\\n"
-        f"Пользователь: {escape(user['first_name'] or 'Без имени')}\\n"
-        f"Статус: {'🟢 Активна' if active else '🔴 Не активна'}\\n"
+        "🔎 <b>Статус подписки</b>\n\n"
+        f"Telegram ID: <code>{target_id}</code>\n"
+        f"Пользователь: {escape(user['first_name'] or 'Без имени')}\n"
+        f"Статус: {'🟢 Активна' if active else '🔴 Не активна'}\n"
         f"Действует до: {format_date(until) if until else 'Нет подписки'}",
         parse_mode="HTML"
     )
@@ -728,8 +728,8 @@ async def admin_stats_button(callback: CallbackQuery):
         active_count = (await cursor.fetchone())[0]
 
     await callback.message.answer(
-        "📊 <b>Статистика KYLE VPN</b>\\n\\n"
-        f"👥 Всего пользователей: <b>{users_count}</b>\\n"
+        "📊 <b>Статистика KYLE VPN</b>\n\n"
+        f"👥 Всего пользователей: <b>{users_count}</b>\n"
         f"🟢 Активных подписок: <b>{active_count}</b>",
         parse_mode="HTML"
     )
