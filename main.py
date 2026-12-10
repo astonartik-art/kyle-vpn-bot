@@ -67,8 +67,7 @@ def main_menu():
             InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral")
         ],
         [
-            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
-            InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")
+            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info")
         ],
         [
             InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
