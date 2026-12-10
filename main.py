@@ -141,6 +141,16 @@ async def init_db():
             )
 
         await db.execute("""
+            CREATE TABLE IF NOT EXISTS subscription_reminders (
+                tg_id INTEGER NOT NULL,
+                subscription_until TEXT NOT NULL,
+                reminder_type TEXT NOT NULL,
+                sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (tg_id, subscription_until, reminder_type)
+            )
+        """)
+
+        await db.execute("""
             CREATE TABLE IF NOT EXISTS payments (
                 payload TEXT PRIMARY KEY,
                 tg_id INTEGER NOT NULL,
@@ -1909,6 +1919,115 @@ async def admin_stats(message: Message):
     )
 
 
+async def send_subscription_reminder(user_id, subscription_until, reminder_type):
+    expiry = datetime.fromisoformat(subscription_until)
+    if reminder_type == "3d":
+        title = "⏳ До окончания KYLE VPN осталось 3 дня"
+        detail = "Твоя подписка скоро закончится. Продли её заранее, чтобы не потерять доступ."
+    elif reminder_type == "1d":
+        title = "⚠️ Завтра заканчивается KYLE VPN"
+        detail = "Остался всего 1 день подписки. Продли её, чтобы VPN продолжил работать."
+    else:
+        title = "🔴 Подписка KYLE VPN закончилась"
+        detail = "Срок подписки истёк. Выбери тариф, чтобы снова пользоваться VPN."
+
+    message = (
+        f"<b>{title}</b>\n\n"
+        f"{detail}\n"
+        f"📅 Дата окончания: <b>{format_date(subscription_until)}</b>"
+    )
+    await bot.send_message(
+        chat_id=user_id,
+        text=message,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Продлить подписку", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            """
+            INSERT OR IGNORE INTO subscription_reminders
+                (tg_id, subscription_until, reminder_type)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, subscription_until, reminder_type)
+        )
+        await db.commit()
+
+
+async def check_subscription_reminders():
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT tg_id, subscription_until
+            FROM users
+            WHERE subscription_until IS NOT NULL
+            """
+        )
+        users = await cursor.fetchall()
+
+    for user in users:
+        user_id = int(user["tg_id"])
+        subscription_until = user["subscription_until"]
+        try:
+            expiry = datetime.fromisoformat(subscription_until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            remaining = expiry - now
+
+            if remaining.total_seconds() <= 0:
+                # Do not send stale expiration notices for old subscriptions.
+                if remaining < -timedelta(hours=24):
+                    continue
+                reminder_type = "expired"
+            elif remaining <= timedelta(days=1):
+                reminder_type = "1d"
+            elif remaining <= timedelta(days=3):
+                reminder_type = "3d"
+            else:
+                continue
+
+            async with aiosqlite.connect(DB_NAME) as db:
+                cursor = await db.execute(
+                    """
+                    SELECT 1 FROM subscription_reminders
+                    WHERE tg_id = ? AND subscription_until = ? AND reminder_type = ?
+                    """,
+                    (user_id, subscription_until, reminder_type)
+                )
+                already_sent = await cursor.fetchone()
+
+            if already_sent:
+                continue
+
+            try:
+                await send_subscription_reminder(
+                    user_id, subscription_until, reminder_type
+                )
+                print(
+                    f"Subscription reminder {reminder_type} sent to {user_id}"
+                )
+            except Exception as exc:
+                print(
+                    f"Subscription reminder failed for {user_id}: {str(exc)[:180]}"
+                )
+        except (TypeError, ValueError) as exc:
+            print(f"Invalid subscription date for {user_id}: {str(exc)[:120]}")
+
+
+async def subscription_reminder_loop():
+    while True:
+        try:
+            await check_subscription_reminders()
+        except Exception as exc:
+            print(f"Subscription reminder loop error: {str(exc)[:200]}")
+        await asyncio.sleep(6 * 60 * 60)
+
+
 async def main():
     if not TOKEN:
         raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
@@ -1929,7 +2048,15 @@ async def main():
     ])
 
     print("KYLE VPN запущен!")
-    await dp.start_polling(bot)
+    reminder_task = asyncio.create_task(subscription_reminder_loop())
+    try:
+        await dp.start_polling(bot)
+    finally:
+        reminder_task.cancel()
+        try:
+            await reminder_task
+        except asyncio.CancelledError:
+            pass
 
 
 if __name__ == "__main__":
