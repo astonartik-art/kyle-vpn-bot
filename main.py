@@ -50,6 +50,9 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
         InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
     ])
+    rows.append([
+        InlineKeyboardButton(text="🔄 Перезапустить", callback_data="restart")
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -73,7 +76,8 @@ def main_menu():
             InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
             InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")
         ],
-        [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")]
+        [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")],
+        [InlineKeyboardButton(text="🔄 Перезапустить", callback_data="restart")]
     ])
 
 
@@ -568,6 +572,27 @@ async def start(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
+
+@dp.callback_query(F.data == "restart")
+async def restart_from_button(callback: CallbackQuery):
+    await register_user(callback.from_user)
+    welcome = (
+        "🛡 <b>K Y L E   V P N</b>\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n"
+        "<b>СВОБОДА. СКОРОСТЬ. ЗАЩИТА.</b>\\n\\n"
+        "Твой личный центр управления VPN.\\n"
+        "Подписка, подключения и бонусы — в одном месте.\\n\\n"
+        "┌ 🎁 <b>24 часа</b> пробного доступа\\n"
+        "└ 👥 <b>+1 день</b> за приглашённого друга\\n\\n"
+        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
+    )
+    await callback.message.edit_text(
+        welcome,
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+    await callback.answer("Меню обновлено.")
 
 
 @dp.callback_query(F.data == "home")
