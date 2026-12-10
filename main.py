@@ -192,6 +192,19 @@ async def init_db():
             )
         """)
 
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS manual_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                tariff_key TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'awaiting_payment',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                reported_at TEXT,
+                confirmed_at TEXT
+            )
+        """)
+
         await db.commit()
 
 
@@ -1043,10 +1056,26 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
+    await save_user(callback.from_user)
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            """
+            INSERT INTO manual_orders (tg_id, tariff_key, amount, status)
+            VALUES (?, ?, ?, 'awaiting_payment')
+            """,
+            (callback.from_user.id, key, tariff["price"])
+        )
+        order_id = cursor.lastrowid
+        await db.commit()
+
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
             text="🆘 Перейти в чат поддержки",
             url="https://t.me/denisabi"
+        )],
+        [InlineKeyboardButton(
+            text="✅ Я оплатил",
+            callback_data=f"order_report_{order_id}"
         )],
         [
             InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
@@ -1058,14 +1087,188 @@ async def buy(callback: CallbackQuery):
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n\n"
+        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
+        f"🧾 Номер заявки: <code>#{order_id}</code>\n\n"
         "⚠️ Сейчас наблюдаются временные технические трудности на стороне платежей. "
-        "Приносим извинения за неудобства. Для оплаты напиши в нашу службу поддержки — "
-        "специалист поможет завершить покупку и активировать подписку.",
+        "Приносим извинения за неудобства. Для оплаты напиши в нашу службу поддержки. "
+        "После перевода вернись сюда и нажми «Я оплатил» — мы проверим поступление "
+        "средств и после подтверждения бот автоматически выдаст VPN-доступ.",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
-    await callback.answer()
+    await callback.answer("Заявка создана.") 
+
+
+@dp.callback_query(F.data.startswith("order_report_"))
+async def order_reported(callback: CallbackQuery):
+    try:
+        order_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректная заявка.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM manual_orders WHERE id = ? AND tg_id = ?",
+            (order_id, callback.from_user.id)
+        )
+        order = await cursor.fetchone()
+        if not order:
+            await callback.answer("Заявка не найдена.", show_alert=True)
+            return
+        if order["status"] != "awaiting_payment":
+            await callback.answer("Эта заявка уже отправлена на проверку.", show_alert=True)
+            return
+        await db.execute(
+            """
+            UPDATE manual_orders
+            SET status = 'payment_reported', reported_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND status = 'awaiting_payment'
+            """,
+            (order_id,)
+        )
+        await db.commit()
+
+    tariff = TARIFFS.get(order["tariff_key"], {})
+    user = await get_user(callback.from_user.id)
+    username = f"@{escape(user['username'])}" if user and user["username"] else "не указан"
+    admin_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(
+            text="✅ Подтвердить оплату и выдать VPN",
+            callback_data=f"admin_order_confirm_{order_id}"
+        )
+    ]])
+    try:
+        await bot.send_message(
+            int(ADMIN_ID),
+            "💳 <b>ПОКУПАТЕЛЬ СООБЩИЛ ОБ ОПЛАТЕ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"Заявка: <code>#{order_id}</code>\n"
+            f"Покупатель: {escape(user['first_name'] or 'Без имени') if user else 'Без имени'}\n"
+            f"Username: {username}\n"
+            f"Telegram ID: <code>{callback.from_user.id}</code>\n"
+            f"Тариф: <b>{escape(tariff.get('name', 'Неизвестно'))}</b>\n"
+            f"Сумма: <b>{order['amount']} ₽</b>\n\n"
+            "Проверь поступление денег. Только после фактической проверки нажми подтверждение.",
+            reply_markup=admin_keyboard,
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Could not notify admin about order {order_id}: {str(exc)[:180]}")
+        await callback.answer("Не удалось уведомить поддержку. Напиши напрямую.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        "🕓 <b>ОПЛАТА ОТПРАВЛЕНА НА ПРОВЕРКУ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Заявка: <code>#{order_id}</code>\n"
+        "Мы проверим поступление средств. После подтверждения бот автоматически "
+        "активирует подписку и пришлёт ссылку для Happ.",
+        reply_markup=navigation_menu(back_callback="home"),
+        parse_mode="HTML"
+    )
+    await callback.answer("Уведомление отправлено.")
+
+
+@dp.callback_query(F.data.startswith("admin_order_confirm_"))
+async def admin_confirm_manual_order(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    try:
+        order_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректная заявка.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM manual_orders WHERE id = ?",
+            (order_id,)
+        )
+        order = await cursor.fetchone()
+        if not order:
+            await callback.answer("Заявка не найдена.", show_alert=True)
+            return
+        if order["status"] != "payment_reported":
+            await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
+            return
+        await db.execute(
+            "UPDATE manual_orders SET status = 'processing' WHERE id = ? AND status = 'payment_reported'",
+            (order_id,)
+        )
+        await db.commit()
+
+    tariff = TARIFFS.get(order["tariff_key"])
+    if not tariff:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE manual_orders SET status = 'payment_reported' WHERE id = ?",
+                (order_id,)
+            )
+            await db.commit()
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    try:
+        end = await activate_subscription(order["tg_id"], tariff["days"])
+        vpn_link = await ensure_vpn_client(order["tg_id"], end)
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE manual_orders SET status = 'payment_reported' WHERE id = ?",
+                (order_id,)
+            )
+            await db.commit()
+        await callback.message.answer(
+            f"⚠️ Оплата отмечена, но не удалось выдать VPN: <code>{escape(str(exc)[:220])}</code>\n"
+            "Заявка возвращена на проверку — попробуй ещё раз после устранения ошибки.",
+            parse_mode="HTML"
+        )
+        await callback.answer("Не удалось выдать доступ.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            """
+            UPDATE manual_orders
+            SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (order_id,)
+        )
+        await db.commit()
+
+    try:
+        await bot.send_message(
+            order["tg_id"],
+            "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — KYLE VPN АКТИВИРОВАН!</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"📦 Тариф: <b>{tariff['name']}</b>\n"
+            f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
+            "🔗 Твоя ссылка для Happ:\n"
+            f"<code>{escape(vpn_link)}</code>\n\n"
+            "Добавь ссылку в Happ и подключайся. Приятного пользования!",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Could not send activation message to {order['tg_id']}: {str(exc)[:180]}")
+
+    await callback.message.edit_text(
+        "✅ <b>ОПЛАТА ПОДТВЕРЖДЕНА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Заявка: <code>#{order_id}</code>\n"
+        f"Пользователь: <code>{order['tg_id']}</code>\n"
+        f"Тариф: <b>{tariff['name']}</b> · {tariff['price']} ₽\n"
+        f"Подписка до: <b>{format_date(end.isoformat())}</b>\n"
+        "VPN-подключение создано и отправлено клиенту.",
+        parse_mode="HTML"
+    )
+    await callback.answer("Оплата подтверждена, VPN выдан.")
+
 
 
 @dp.pre_checkout_query()
