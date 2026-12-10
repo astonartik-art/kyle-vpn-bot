@@ -1699,14 +1699,14 @@ async def connection(callback: CallbackQuery):
             callback.from_user.id, datetime.fromisoformat(subscription)
         )
         vpn_details = (
-            f"\\n🔗 <b>Ссылка для Happy:</b>\\n<code>{escape(vpn_link)}</code>"
-            if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+            f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+            if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
         )
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "🟢 Подписка активна.\\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🟢 Подписка активна.\n"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
             "📱 Лимит: до 3 одновременных IP-подключений."
             + vpn_details
         )
