@@ -83,7 +83,7 @@ def shop_menu():
     for index in range(0, len(items), 2):
         rows.append([
             InlineKeyboardButton(
-                text=f"{tariff['name']}  ·  {tariff['stars']} ⭐",
+                text=f"{tariff['name']}  ·  {tariff['price']} ₽",
                 callback_data=f"buy_{key}"
             )
             for key, tariff in items[index:index + 2]
@@ -347,6 +347,7 @@ XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
 XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
 XUI_SERVER_ADDRESS = os.getenv("XUI_SERVER_ADDRESS") or "48.102.245.45"
 XUI_FLOW = os.getenv("XUI_FLOW") or "xtls-rprx-vision"
+PAYMENT_PROVIDER_TOKEN = os.getenv("PAYMENT_PROVIDER_TOKEN") or ""
 
 
 async def xui_request(method, path, payload=None):
@@ -932,9 +933,9 @@ async def shop(event):
     text = (
         "🛒 <b>ТАРИФЫ KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "Выбери срок подписки. Оплата проходит безопасно внутри Telegram Stars.\n\n"
+        "Выбери срок подписки. Оплата производится в рублях.\n\n"
         "📱 До 3 одновременных подключений на одной подписке.\n"
-        "⭐ После оплаты срок подписки автоматически добавится к текущему."
+        "₽ После оплаты срок подписки автоматически добавится к текущему."
     )
 
     if isinstance(event, Message):
@@ -1042,13 +1043,21 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
+    if not PAYMENT_PROVIDER_TOKEN:
+        await callback.answer(
+            "Оплата в рублях пока не подключена. Администратору нужно добавить PAYMENT_PROVIDER_TOKEN в Railway.",
+            show_alert=True
+        )
+        return
+
     payload = f"kylevpn:{key}:{callback.from_user.id}:{secrets.token_urlsafe(12)}"
+    amount_kopecks = tariff["price"] * 100
 
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("""
             INSERT INTO payments (payload, tg_id, tariff_key, amount, currency)
-            VALUES (?, ?, ?, ?, 'XTR')
-        """, (payload, callback.from_user.id, key, tariff["stars"]))
+            VALUES (?, ?, ?, ?, 'RUB')
+        """, (payload, callback.from_user.id, key, amount_kopecks))
         await db.commit()
 
     try:
@@ -1057,16 +1066,16 @@ async def buy(callback: CallbackQuery):
             title=f"KYLE VPN — {tariff['name']}",
             description=f"Подписка KYLE VPN на {tariff['name'].lower()}.",
             payload=payload,
-            provider_token="",
-            currency="XTR",
+            provider_token=PAYMENT_PROVIDER_TOKEN,
+            currency="RUB",
             prices=[
                 LabeledPrice(
                     label=f"{tariff['name']} — KYLE VPN",
-                    amount=tariff["stars"]
+                    amount=amount_kopecks
                 )
             ]
         )
-        await callback.answer("Счёт на оплату отправлен ⭐")
+        await callback.answer("Счёт на оплату в рублях отправлен ₽")
     except Exception as exc:
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -1074,7 +1083,7 @@ async def buy(callback: CallbackQuery):
                 (payload,)
             )
             await db.commit()
-        print(f"Не удалось отправить счёт Stars: {exc}")
+        print(f"Не удалось отправить счёт в RUB: {exc}")
         await callback.answer(
             "Не удалось создать счёт. Попробуй ещё раз.",
             show_alert=True
@@ -1095,7 +1104,7 @@ async def process_pre_checkout(query: PreCheckoutQuery):
         payment is not None
         and payment[0] == query.from_user.id
         and payment[1] == query.total_amount
-        and payment[2] == query.currency == "XTR"
+        and payment[2] == query.currency == "RUB"
         and payment[3] == "pending"
     )
 
@@ -1129,12 +1138,13 @@ async def successful_payment(message: Message):
         if (
             not payment
             or payment["tg_id"] != message.from_user.id
-            or payment["currency"] != "XTR"
+            or payment["currency"] != "RUB"
             or payment["amount"] != payment_info.total_amount
+            or payment_info.currency != "RUB"
         ):
             await db.rollback()
             await message.answer(
-                "⭐ Telegram подтвердил платёж, но бот не смог сопоставить его со счётом. "
+                "₽ Платёж подтверждён, но бот не смог сопоставить его со счётом. "
                 "Напиши в поддержку @denisabi и приложи идентификатор платежа:\n"
                 f"<code>{escape(charge_id)}</code>",
                 parse_mode="HTML"
@@ -1194,7 +1204,7 @@ async def successful_payment(message: Message):
     await message.answer(
         "🎉 <b>Оплата прошла успешно!</b>\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
-        f"Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
+        f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
         reply_markup=main_menu(),
