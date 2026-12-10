@@ -3,6 +3,8 @@ import asyncio
 import os
 import aiosqlite
 
+from datetime import datetime, timedelta, timezone
+
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import (
@@ -19,14 +21,42 @@ DB_NAME = "kyle_vpn.db"
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
 
+TRIAL_HOURS = 24
+
+TARIFFS = {
+    "1": {"name": "1 месяц", "price": 149, "days": 30},
+    "3": {"name": "3 месяца", "price": 399, "days": 90},
+    "6": {"name": "6 месяцев", "price": 699, "days": 180},
+    "12": {"name": "12 месяцев", "price": 1199, "days": 365},
+}
+
 
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop")],
+        [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
         [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
         [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
         [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
     ])
+
+
+def shop_menu():
+    buttons = []
+
+    for key, tariff in TARIFFS.items():
+        buttons.append([
+            InlineKeyboardButton(
+                text=f"{tariff['name']} — {tariff['price']} ₽",
+                callback_data=f"buy_{key}"
+            )
+        ])
+
+    buttons.append([
+        InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")
+    ])
+
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
 async def init_db():
@@ -36,7 +66,9 @@ async def init_db():
                 tg_id INTEGER PRIMARY KEY,
                 username TEXT,
                 first_name TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                trial_used INTEGER DEFAULT 0,
+                subscription_until TEXT
             )
         """)
         await db.commit()
@@ -51,17 +83,80 @@ async def save_user(user):
         await db.commit()
 
 
+async def get_user(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        return await cursor.fetchone()
+
+
+async def activate_subscription(tg_id, days):
+    now = datetime.now(timezone.utc)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT subscription_until FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+
+        start = now
+
+        if row and row[0]:
+            try:
+                current_end = datetime.fromisoformat(row[0])
+                if current_end > now:
+                    start = current_end
+            except ValueError:
+                pass
+
+        new_end = start + timedelta(days=days)
+
+        await db.execute("""
+            UPDATE users
+            SET subscription_until = ?
+            WHERE tg_id = ?
+        """, (new_end.isoformat(), tg_id))
+
+        await db.commit()
+
+    return new_end
+
+
+def format_date(value):
+    try:
+        dt = datetime.fromisoformat(value)
+        return dt.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+    except (ValueError, TypeError):
+        return "Неизвестно"
+
+
 @dp.message(CommandStart())
 async def start(message: Message):
     await save_user(message.from_user)
+
     await message.answer(
         "🛡 <b>Добро пожаловать в KYLE VPN!</b>\n\n"
         "Твой личный VPN-сервис.\n"
         "Покупай подписку и управляй подключением прямо здесь.\n\n"
+        "🎁 Попробуй сервис бесплатно в течение 24 часов!\n\n"
         "Выбери нужный раздел:",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
+
+@dp.callback_query(F.data == "home")
+async def home(callback: CallbackQuery):
+    await callback.message.edit_text(
+        "🛡 <b>KYLE VPN</b>\n\nВыбери нужный раздел:",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 
 @dp.message(Command("shop"))
@@ -69,47 +164,158 @@ async def start(message: Message):
 async def shop(event):
     text = (
         "🛒 <b>Магазин KYLE VPN</b>\n\n"
-        "Скоро здесь появятся тарифы на 1, 3, 6 и 12 месяцев.\n\n"
-        "Автоматическую оплату подключим следующим этапом."
+        "Выбери подходящий тариф:\n\n"
+        "Оплата пока находится в разработке."
     )
+
     if isinstance(event, Message):
-        await event.answer(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.answer(text, reply_markup=shop_menu(), parse_mode="HTML")
     else:
-        await event.message.edit_text(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.message.edit_text(
+            text, reply_markup=shop_menu(), parse_mode="HTML"
+        )
+        await event.answer()
+
+
+@dp.callback_query(F.data == "trial")
+async def trial(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+
+    if user["trial_used"]:
+        await callback.answer(
+            "Ты уже использовал бесплатный пробный период.",
+            show_alert=True
+        )
+        return
+
+    end = await activate_subscription(callback.from_user.id, TRIAL_HOURS / 24)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("""
+            UPDATE users SET trial_used = 1 WHERE tg_id = ?
+        """, (callback.from_user.id,))
+        await db.commit()
+
+    await callback.message.edit_text(
+        "🎁 <b>Пробный период активирован!</b>\n\n"
+        "Срок действия: 24 часа.\n"
+        f"Окончание: <b>{format_date(end.isoformat())}</b>\n\n"
+        "⚠️ Это тестовая активация в боте. "
+        "Реальный VPN-доступ появится после подключения VPN-сервера.",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+
+    await callback.answer("Пробный период активирован!")
+
+
+@dp.callback_query(F.data.startswith("buy_"))
+async def buy(callback: CallbackQuery):
+    key = callback.data.replace("buy_", "")
+    tariff = TARIFFS.get(key)
+
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        "🛒 <b>Оформление подписки</b>\n\n"
+        f"Тариф: {tariff['name']}\n"
+        f"Стоимость: {tariff['price']} ₽\n\n"
+        "Автоматическая оплата ещё не подключена.\n"
+        "Мы добавим её следующим этапом.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(
+                text="⬅️ Назад к тарифам",
+                callback_data="shop"
+            )],
+            [InlineKeyboardButton(
+                text="🏠 Главное меню",
+                callback_data="home"
+            )]
+        ]),
+        parse_mode="HTML"
+    )
+
+    await callback.answer()
 
 
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
 async def profile(event):
-    user = event.from_user
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute(
-            "SELECT created_at FROM users WHERE tg_id = ?",
-            (user.id,)
-        )
-        row = await cursor.fetchone()
+    user = await get_user(event.from_user.id)
 
-    registered = row[0] if row else "Неизвестно"
+    if not user:
+        await save_user(event.from_user)
+        user = await get_user(event.from_user.id)
+
+    subscription = user["subscription_until"]
+    now = datetime.now(timezone.utc)
+
+    if subscription:
+        try:
+            end = datetime.fromisoformat(subscription)
+
+            if end > now:
+                status = f"🟢 Активна до: {format_date(subscription)}"
+            else:
+                status = "🔴 Не активна"
+        except ValueError:
+            status = "🔴 Не активна"
+    else:
+        status = "🔴 Не активна"
+
     text = (
-        "👤 <b>Личный кабинет</b>\n\n"
-        f"Имя: {user.first_name}\n"
-        f"Telegram ID: <code>{user.id}</code>\n"
-        f"Регистрация: {registered}\n\n"
-        "Подписка: пока не активна"
+        "👤 <b>Личный кабинет KYLE VPN</b>\n\n"
+        f"Имя: {user['first_name'] or 'Пользователь'}\n"
+        f"Telegram ID: <code>{event.from_user.id}</code>\n"
+        f"Пробный период: {'Использован' if user['trial_used'] else 'Доступен'}\n\n"
+        f"Подписка: {status}"
     )
 
     if isinstance(event, Message):
         await event.answer(text, reply_markup=main_menu(), parse_mode="HTML")
     else:
-        await event.message.edit_text(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.message.edit_text(
+            text, reply_markup=main_menu(), parse_mode="HTML"
+        )
+        await event.answer()
 
 
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+
+    subscription = user["subscription_until"] if user else None
+
+    active = False
+
+    if subscription:
+        try:
+            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
+        except ValueError:
+            pass
+
+    if active:
+        text = (
+            "🌍 <b>Мои подключения</b>\n\n"
+            "Подписка активна.\n"
+            "Настоящая конфигурация подключения появится после "
+            "подключения VPN-сервера."
+        )
+    else:
+        text = (
+            "🌍 <b>Мои подключения</b>\n\n"
+            "У тебя пока нет активной подписки.\n"
+            "Выбери тариф или получи пробный период."
+        )
+
     await callback.message.edit_text(
-        "🌍 <b>Мои подключения</b>\n\n"
-        "У тебя пока нет активной VPN-подписки.\n"
-        "После покупки здесь появится конфигурация подключения.",
+        text,
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -121,14 +327,18 @@ async def connection(callback: CallbackQuery):
 async def help_handler(event):
     text = (
         "🆘 <b>Поддержка KYLE VPN</b>\n\n"
-        "Если возникнут вопросы по оплате или подключению, "
-        "напиши в службу поддержки.\n\n"
+        "По вопросам оплаты и подключения "
+        "обращайся в службу поддержки.\n\n"
         "Контакт поддержки добавим перед запуском."
     )
+
     if isinstance(event, Message):
         await event.answer(text, reply_markup=main_menu(), parse_mode="HTML")
     else:
-        await event.message.edit_text(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.message.edit_text(
+            text, reply_markup=main_menu(), parse_mode="HTML"
+        )
+        await event.answer()
 
 
 async def main():
