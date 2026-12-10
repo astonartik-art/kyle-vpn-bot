@@ -1058,6 +1058,9 @@ async def admin_panel(message: Message):
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
             ],
             [
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]
