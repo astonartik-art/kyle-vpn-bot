@@ -174,6 +174,11 @@ async def init_db():
             )
         """)
 
+        redemption_columns = await db.execute("PRAGMA table_info(promo_redemptions)")
+        redemption_column_names = {row[1] for row in await redemption_columns.fetchall()}
+        if "revoked_at" not in redemption_column_names:
+            await db.execute("ALTER TABLE promo_redemptions ADD COLUMN revoked_at TEXT")
+
         await db.execute("""
             CREATE TABLE IF NOT EXISTS payments (
                 payload TEXT PRIMARY KEY,
@@ -812,6 +817,98 @@ async def list_promos(message: Message):
             f"  Использовано: {promo['uses_count']}/{promo['max_uses']} · {state}"
         )
     await message.answer("\n".join(lines), parse_mode="HTML")
+
+
+
+@dp.message(Command("promorevoke"))
+async def revoke_promo_days(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(
+            "Формат: /promorevoke TELEGRAM_ID CODE\\n"
+            "Пример: /promorevoke 123456789 KYLE2026\\n\\n"
+            "Команда снимет бонусные дни этого промокода, не удаляя остальные дни подписки."
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+    except ValueError:
+        await message.answer("❌ Telegram ID должен быть числом.")
+        return
+    code = parts[2].strip().upper()
+    now = datetime.now(timezone.utc)
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            db.row_factory = aiosqlite.Row
+
+            cursor = await db.execute(
+                """
+                SELECT r.code, r.tg_id, r.revoked_at, p.days
+                FROM promo_redemptions r
+                JOIN promo_codes p ON p.code = r.code
+                WHERE r.code = ? AND r.tg_id = ?
+                """,
+                (code, target_id)
+            )
+            redemption = await cursor.fetchone()
+            if not redemption:
+                await db.rollback()
+                await message.answer("❌ Активация этого промокода у пользователя не найдена.")
+                return
+            if redemption["revoked_at"]:
+                await db.rollback()
+                await message.answer("ℹ️ Бонус по этому промокоду уже был отменён.")
+                return
+
+            cursor = await db.execute(
+                "SELECT subscription_until FROM users WHERE tg_id = ?",
+                (target_id,)
+            )
+            user_row = await cursor.fetchone()
+            if not user_row or not user_row[0]:
+                await db.rollback()
+                await message.answer("❌ У пользователя нет даты окончания подписки.")
+                return
+
+            current_end = datetime.fromisoformat(user_row[0])
+            if current_end.tzinfo is None:
+                current_end = current_end.replace(tzinfo=timezone.utc)
+            new_end = current_end - timedelta(days=int(redemption["days"]))
+
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (new_end.isoformat(), target_id)
+            )
+            await db.execute(
+                "UPDATE promo_redemptions SET revoked_at = ? WHERE code = ? AND tg_id = ?",
+                (now.isoformat(), code, target_id)
+            )
+            await db.commit()
+
+        link, error = await vpn_link_or_error(target_id, new_end)
+        status = (
+            "VPN-срок синхронизирован с сервером."
+            if link else f"⚠️ Не удалось синхронизировать сервер: {escape(error or 'ошибка')}. Проверь подключение вручную."
+        )
+        await message.answer(
+            "↩️ <b>БОНУС ПРОМОКОДА ОТМЕНЁН</b>\\n"
+            f"Пользователь: <code>{target_id}</code>\\n"
+            f"Промокод: <code>{escape(code)}</code>\\n"
+            f"Снято дней: <b>{int(redemption['days'])}</b>\\n"
+            f"Новая дата окончания: <b>{format_date(new_end.isoformat())}</b>\\n"
+            f"{status}",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Promo revoke failed for {target_id} / {code}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось отменить бонус. Проверь логи Railway.")
 
 
 @dp.message(Command("shop"))
@@ -2288,6 +2385,7 @@ async def main():
         BotCommand(command="promo", description="Активировать промокод"),
         BotCommand(command="promos", description="Администратор: список промокодов"),
         BotCommand(command="promocreate", description="Администратор: создать промокод"),
+        BotCommand(command="promorevoke", description="Администратор: отменить бонус промокода"),
         BotCommand(command="myid", description="Показать мой Telegram ID")
     ])
 
