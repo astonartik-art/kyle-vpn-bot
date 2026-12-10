@@ -35,9 +35,9 @@ TARIFFS = {
 
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="👥 ПРИГЛАСИТЬ ДРУГА • +10 ₽", callback_data="referral")],
         [InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop")],
         [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
-        [InlineKeyboardButton(text="👥 Пригласить друга", callback_data="referral")],
         [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
         [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
         [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
@@ -261,6 +261,41 @@ async def shop(event):
             text, reply_markup=shop_menu(), parse_mode="HTML"
         )
         await event.answer()
+
+
+@dp.message(Command("referral"))
+async def referral_command(message: Message):
+    user = await get_user(message.from_user.id)
+    if not user:
+        await save_user(message.from_user)
+        user = await get_user(message.from_user.id)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (message.from_user.id,)
+        )
+        referrals_count = (await cursor.fetchone())[0]
+
+    me = await bot.get_me()
+    link = f"https://t.me/{me.username}?start=ref_{message.from_user.id}"
+    balance = user["balance"] or 0
+    text = (
+        "👥 <b>Пригласи друга в KYLE VPN!</b>\\n\\n"
+        "За каждого нового пользователя, который впервые запустит бота "
+        "по твоей ссылке, ты получишь <b>10 ₽</b> на внутренний баланс.\\n\\n"
+        f"🔗 Твоя ссылка:\\n<code>{link}</code>\\n\\n"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>\\n"
+        f"💰 Заработано: <b>{balance} ₽</b>"
+    )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="📤 Поделиться ссылкой",
+            url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
+        )],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+    ])
+    await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
 
 
 @dp.callback_query(F.data == "referral")
@@ -492,6 +527,7 @@ async def main():
         BotCommand(command="start", description="Главное меню"),
         BotCommand(command="shop", description="Купить VPN"),
         BotCommand(command="profile", description="Личный кабинет"),
+        BotCommand(command="referral", description="Пригласить друга и получить 10 ₽"),
         BotCommand(command="help", description="Поддержка")
     ])
 
