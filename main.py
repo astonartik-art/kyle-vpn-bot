@@ -17,6 +17,7 @@ from aiogram.types import (
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = os.getenv("ADMIN_ID")
 DB_NAME = "kyle_vpn.db"
 REFERRAL_REWARD = 10
 
@@ -517,6 +518,88 @@ async def help_handler(event):
         await event.answer()
 
 
+@dp.message(Command("grant"))
+async def grant_subscription(message: Message):
+    """Admin-only manual subscription activation for testing and support."""
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(
+            "Формат: /grant TELEGRAM_ID ДНИ\n"
+            "Пример: /grant 123456789 30"
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+        days = int(parts[2])
+        if target_id <= 0 or days < 1 or days > 3650:
+            raise ValueError
+    except ValueError:
+        await message.answer("Укажи корректный Telegram ID и срок от 1 до 3650 дней.")
+        return
+
+    user = await get_user(target_id)
+    if not user:
+        await message.answer(
+            "Пользователь ещё не запускал бота. "
+            "Попроси его нажать /start, затем повтори команду."
+        )
+        return
+
+    end = await activate_subscription(target_id, days)
+    await message.answer(
+        "✅ Подписка активирована вручную.\n"
+        f"Пользователь: <code>{target_id}</code>\n"
+        f"Срок: {days} дн.\n"
+        f"До: <b>{format_date(end.isoformat())}</b>\n\n"
+        "Пока это только статус в боте — реальный VPN-доступ "
+        "появится после подключения сервера.",
+        parse_mode="HTML"
+    )
+
+    try:
+        await bot.send_message(
+            target_id,
+            "🎉 Твоя подписка KYLE VPN активирована!\n"
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            "Реальный VPN-доступ будет доступен после запуска сервера.",
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+
+@dp.message(Command("stats"))
+async def admin_stats(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute("SELECT COUNT(*) FROM users")
+        users_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL "
+            "AND subscription_until > ?",
+            (datetime.now(timezone.utc).isoformat(),)
+        )
+        active_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
+        referral_balance = (await cursor.fetchone())[0]
+
+    await message.answer(
+        "📊 <b>Статистика KYLE VPN</b>\n\n"
+        f"👥 Всего пользователей: <b>{users_count}</b>\n"
+        f"🟢 Активных подписок: <b>{active_count}</b>\n"
+        f"💰 Начислено реферальных бонусов на балансах: <b>{referral_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+
+
 async def main():
     if not TOKEN:
         raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
@@ -528,7 +611,9 @@ async def main():
         BotCommand(command="shop", description="Купить VPN"),
         BotCommand(command="profile", description="Личный кабинет"),
         BotCommand(command="referral", description="Пригласить друга и получить 10 ₽"),
-        BotCommand(command="help", description="Поддержка")
+        BotCommand(command="help", description="Поддержка"),
+        BotCommand(command="grant", description="Администратор: выдать тестовую подписку"),
+        BotCommand(command="stats", description="Администратор: статистика")
     ])
 
     print("KYLE VPN запущен!")
