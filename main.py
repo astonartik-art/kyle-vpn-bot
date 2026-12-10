@@ -661,6 +661,7 @@ async def admin_orders(callback: CallbackQuery):
         "<b>Последние 15 заявок:</b>"
     ]
 
+    action_rows = []
     if not orders:
         lines.append("Заявок пока нет.")
     else:
@@ -670,21 +671,34 @@ async def admin_orders(callback: CallbackQuery):
             tariff = TARIFFS.get(order["tariff_key"], {})
             status = status_labels.get(order["status"], escape(order["status"]))
             lines.append(
-                f"\n<b>#{order['id']}</b> · {escape(tariff.get('name', order['tariff_key']))} · "
-                f"<b>{order['amount']} ₽</b>\n"
-                f"👤 {name} ({username}) · <code>{order['tg_id']}</code>\n"
-                f"{status}\n"
+                f"\\n<b>#{order['id']}</b> · {escape(tariff.get('name', order['tariff_key']))} · "
+                f"<b>{order['amount']} ₽</b>\\n"
+                f"👤 {name} ({username}) · <code>{order['tg_id']}</code>\\n"
+                f"{status}\\n"
                 f"🗓 {escape(order['created_at'] or '')}"
             )
+            if order["status"] == "payment_reported":
+                action_rows.append([
+                    InlineKeyboardButton(
+                        text=f"✅ Выдать #{order['id']}",
+                        callback_data=f"admin_order_confirm_{order['id']}"
+                    ),
+                    InlineKeyboardButton(
+                        text=f"❌ Отказать #{order['id']}",
+                        callback_data=f"admin_order_reject_{order['id']}"
+                    )
+                ])
+
+    action_rows.append([
+        InlineKeyboardButton(text="🔄 Обновить заявки", callback_data="admin_orders")
+    ])
 
     await callback.message.edit_text(
-        "\n".join(lines),
+        "\\n".join(lines),
         reply_markup=navigation_menu(
             back_callback="admin_home",
             back_text="⬅️ В админ-панель",
-            extra_rows=[[
-                InlineKeyboardButton(text="🔄 Обновить заявки", callback_data="admin_orders")
-            ]]
+            extra_rows=action_rows
         ),
         parse_mode="HTML"
     )
