@@ -524,12 +524,15 @@ async def connection(callback: CallbackQuery):
 async def help_handler(event):
     text = (
         "🆘 <b>Поддержка KYLE VPN</b>\n\n"
-        "Проект пока находится на этапе настройки. Отдельный контакт "
-        "оператора поддержки будет опубликован перед запуском.\n\n"
-        "Пока можешь посмотреть ответы на частые вопросы на сайте "
+        "Нужна помощь? Напиши напрямую администратору KYLE VPN.\n\n"
+        "Также можешь посмотреть ответы на частые вопросы на сайте "
         "или вернуться в главное меню."
     )
     support_menu = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="💬 Написать в поддержку",
+            url="https://t.me/denisabi"
+        )],
         [InlineKeyboardButton(
             text="❔ Частые вопросы",
             url="https://kyle-vpn-site.vercel.app/#faq"
