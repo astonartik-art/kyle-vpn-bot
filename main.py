@@ -211,6 +211,31 @@ async def register_user(user, referrer_id=None):
 
         await db.commit()
 
+    # Keep the 3X-UI client expiry in sync with the database after referral rewards.
+    # This also re-enables a previously expired client when the bonus starts a new day.
+    if rewarded:
+        try:
+            vpn_link, vpn_error = await vpn_link_or_error(referrer_id, new_end)
+            if vpn_link:
+                await bot.send_message(
+                    referrer_id,
+                    "🎉 <b>Тебе начислен бонус за приглашение!</b>\n"
+                    f"➕ +{REFERRAL_REWARD_DAYS} день подписки.\n"
+                    f"📅 Действует до: <b>{format_date(new_end.isoformat())}</b>\n\n"
+                    "🔗 Обновлённая ссылка для Happy:\n"
+                    f"<code>{escape(vpn_link)}</code>",
+                    parse_mode="HTML"
+                )
+            else:
+                print(f"Referral VPN sync failed for {referrer_id}: {vpn_error}")
+                await bot.send_message(
+                    referrer_id,
+                    "🎉 Тебе начислен +1 день подписки за приглашение!\n"
+                    "Открой «Мои подключения», чтобы обновить VPN-ссылку."
+                )
+        except Exception as exc:
+            print(f"Referral reward notification failed for {referrer_id}: {str(exc)[:200]}")
+
     return rewarded
 
 
