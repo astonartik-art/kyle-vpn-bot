@@ -135,6 +135,11 @@ async def init_db():
                 "ALTER TABLE users ADD COLUMN referred_by INTEGER"
             )
 
+        if "vpn_disabled" not in columns:
+            await db.execute(
+                "ALTER TABLE users ADD COLUMN vpn_disabled INTEGER DEFAULT 0"
+            )
+
         await db.execute("""
             CREATE TABLE IF NOT EXISTS payments (
                 payload TEXT PRIMARY KEY,
@@ -369,6 +374,13 @@ async def ensure_vpn_client(tg_id, expiry):
 
     email = f"kyle_{tg_id}"
     expiry_ms = int(expiry.timestamp() * 1000)
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(vpn_disabled, 0) FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        access_row = await cursor.fetchone()
+    client_enabled = not bool(access_row[0]) if access_row else True
 
     # Read the actual Xray client UUID from the inbound settings.
     # The separate clients/get endpoint may return a numeric database ID,
@@ -389,7 +401,7 @@ async def ensure_vpn_client(tg_id, expiry):
 
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
-            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id, "limitIp": 3}
+            {"expiryTime": expiry_ms, "enable": client_enabled, "tgId": tg_id, "limitIp": 3}
         )
     else:
         client_uuid = str(uuid.uuid4())
@@ -397,7 +409,7 @@ async def ensure_vpn_client(tg_id, expiry):
             "client": {
                 "email": email, "id": client_uuid, "flow": XUI_FLOW,
                 "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 3,
-                "tgId": tg_id, "enable": True,
+                "tgId": tg_id, "enable": client_enabled,
                 "comment": f"KYLE VPN Telegram {tg_id}"
             },
             "inboundIds": [int(XUI_INBOUND_ID)]
@@ -1707,12 +1719,18 @@ async def admin_access_apply(callback: CallbackQuery):
                 "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
                 {"enable": True}
             )
+            async with aiosqlite.connect(DB_NAME) as db:
+                await db.execute("UPDATE users SET vpn_disabled = 0 WHERE tg_id = ?", (tg_id,))
+                await db.commit()
             result_text = "🟢 VPN-доступ восстановлен."
         else:
             await xui_request(
                 "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
                 {"enable": False}
             )
+            async with aiosqlite.connect(DB_NAME) as db:
+                await db.execute("UPDATE users SET vpn_disabled = 1 WHERE tg_id = ?", (tg_id,))
+                await db.commit()
             result_text = "🚫 VPN-доступ отключён."
     except Exception as exc:
         await callback.message.answer(
