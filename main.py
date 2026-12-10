@@ -1133,12 +1133,16 @@ async def order_reported(callback: CallbackQuery):
     tariff = TARIFFS.get(order["tariff_key"], {})
     user = await get_user(callback.from_user.id)
     username = f"@{escape(user['username'])}" if user and user["username"] else "не указан"
-    admin_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(
+    admin_keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
             text="✅ Подтвердить оплату и выдать VPN",
             callback_data=f"admin_order_confirm_{order_id}"
-        )
-    ]])
+        )],
+        [InlineKeyboardButton(
+            text="❌ Отказать в выдаче",
+            callback_data=f"admin_order_reject_{order_id}"
+        )]
+    ])
     try:
         await bot.send_message(
             int(ADMIN_ID),
@@ -1169,6 +1173,66 @@ async def order_reported(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer("Уведомление отправлено.")
+
+
+@dp.callback_query(F.data.startswith("admin_order_reject_"))
+async def admin_reject_manual_order(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    try:
+        order_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректная заявка.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM manual_orders WHERE id = ?",
+            (order_id,)
+        )
+        order = await cursor.fetchone()
+        if not order:
+            await callback.answer("Заявка не найдена.", show_alert=True)
+            return
+        if order["status"] != "payment_reported":
+            await callback.answer("Заявка уже обработана.", show_alert=True)
+            return
+        await db.execute(
+            """
+            UPDATE manual_orders
+            SET status = 'rejected'
+            WHERE id = ? AND status = 'payment_reported'
+            """,
+            (order_id,)
+        )
+        await db.commit()
+
+    try:
+        await bot.send_message(
+            order["tg_id"],
+            "❌ <b>ЗАЯВКА НА ОПЛАТУ ОТКЛОНЕНА</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"Заявка: <code>#{order_id}</code>\n"
+            "Мы не смогли подтвердить оплату. VPN-доступ не активирован. "
+            "Если ты уже перевёл деньги или считаешь, что произошла ошибка, "
+            "напиши в поддержку: @denisabi.",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Could not notify user about rejected order {order_id}: {str(exc)[:180]}")
+
+    await callback.message.edit_text(
+        "❌ <b>ВЫДАЧА ОТКЛОНЕНА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Заявка: <code>#{order_id}</code>\n"
+        f"Пользователь: <code>{order['tg_id']}</code>\n"
+        "Статус заявки изменён на «Отклонена». VPN-доступ не выдавался.",
+        parse_mode="HTML"
+    )
+    await callback.answer("Заявка отклонена.")
 
 
 @dp.callback_query(F.data.startswith("admin_order_confirm_"))
