@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090a0d">
+  <title>KYLE VPN</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root{color-scheme:dark;--bg:#090a0d;--panel:#13151a;--panel2:#191c22;--gold:#e7bd69;--muted:#9297a1;--line:#282b32;--green:#63d69a}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#3b2d16 0,transparent 42%),var(--bg);color:#f7f7f5;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+    .app{max-width:520px;margin:auto;padding:calc(env(safe-area-inset-top) + 22px) 18px calc(env(safe-area-inset-bottom) + 26px)}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}.brand{display:flex;align-items:center;gap:11px}.mark{width:42px;height:42px;border:1px solid #876a35;border-radius:14px;display:grid;place-items:center;color:var(--gold);font-weight:900;letter-spacing:-2px;background:linear-gradient(145deg,#282117,#111)}.brand strong{letter-spacing:2px;font-size:15px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:2.5px;margin-top:1px}.avatar{width:38px;height:38px;border-radius:50%;background:#24262c;display:grid;place-items:center;color:var(--gold);font-weight:700}
+    .eyebrow{font-size:11px;letter-spacing:2px;color:var(--gold);font-weight:700}.hero{padding:24px 21px 22px;border:1px solid #393126;border-radius:24px;background:linear-gradient(145deg,rgba(43,35,23,.95),rgba(18,19,23,.98) 65%);box-shadow:0 18px 55px #0006}.hero h1{font-size:27px;line-height:1.15;margin:9px 0 7px;letter-spacing:-.7px}.sub{color:#b4b5ba;font-size:13px}.status{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border-radius:30px;background:#1d3028;color:#8ce0b1;font-size:11px;margin-top:17px}.dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 10px #63d69a88}
+    .primary{width:100%;border:0;border-radius:15px;padding:16px;background:linear-gradient(100deg,#f0ce83,#d6a94f);color:#18130a;font-size:15px;font-weight:800;margin-top:19px;cursor:pointer}.primary:active,.tile:active{transform:scale(.985)}
+    .section-title{font-size:14px;font-weight:750;margin:25px 2px 12px}.stats{display:grid;grid-template-columns:1fr 1fr;gap:11px}.stat,.tile{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:16px}.stat span{font-size:11px;color:var(--muted)}.stat strong{display:block;font-size:16px;margin-top:6px}.stat small{color:var(--gold);font-size:11px}
+    .tiles{display:grid;grid-template-columns:1fr 1fr;gap:11px}.tile{min-height:100px;text-align:left;color:inherit;cursor:pointer}.tile .ico{font-size:21px;margin-bottom:10px}.tile strong{display:block;font-size:13px}.tile span{font-size:11px;color:var(--muted)}
+    .notice{margin-top:19px;padding:13px 14px;border:1px solid #393126;border-radius:14px;color:#b9b6ae;font-size:11px;background:#17140f}.notice b{color:var(--gold)}
+    nav{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:24px;padding:7px;background:#121419;border:1px solid var(--line);border-radius:17px}nav button{background:transparent;border:0;color:#9297a1;padding:9px 2px;font-size:10px;cursor:pointer;border-radius:11px}nav button.active{background:#282319;color:var(--gold)}nav i{display:block;font-style:normal;font-size:17px;margin-bottom:4px}
+    .view{display:none}.view.active{display:block}.back{background:none;border:0;color:var(--gold);padding:0;margin:3px 0 18px;font-size:13px}.page-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:11px}.page-card h2{font-size:19px;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}.price{font-size:23px;font-weight:800;color:var(--gold)}.rowline{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}.rowline:last-child{border:0}.ghost{width:100%;border:1px solid #66522f;background:#211c13;color:var(--gold);border-radius:13px;padding:13px;font-weight:700;margin-top:9px}
+    @media(min-width:520px){.app{padding-top:30px}}
+  </style>
+</head>
+<body>
+<div class="app">
+  <header><div class="brand"><div class="mark">K</div><div><strong>KYLE VPN</strong><small>PRIVATE CONNECTION</small></div></div><div class="avatar" id="avatar">K</div></header>
+  <main>
+    <section class="view active" id="home">
+      <div class="hero"><div class="eyebrow">ВАШ ЛИЧНЫЙ VPN</div><h1>Свобода в сети.<br>Без лишних сложностей.</h1><div class="sub">Управляйте подключением и подпиской в одном месте.</div><div class="status"><span class="dot"></span> Сервис доступен</div><button class="primary" id="connect">ОТКРЫТЬ ПОДКЛЮЧЕНИЕ</button></div>
+      <div class="section-title">Ваша подписка</div><div class="stats"><div class="stat"><span>СТАТУС</span><strong>Демо-режим</strong><small>Будет связан с ботом</small></div><div class="stat"><span>ДЕЙСТВУЕТ ДО</span><strong>—</strong><small>Нет данных</small></div></div>
+      <div class="section-title">Быстрый доступ</div><div class="tiles">
+        <button class="tile" data-view="profile"><div class="ico">◉</div><strong>Мой профиль</strong><span>Данные аккаунта</span></button>
+        <button class="tile" data-view="plans"><div class="ico">◇</div><strong>Тарифы</strong><span>Выбрать подписку</span></button>
+        <button class="tile" data-view="promo"><div class="ico">✳</div><strong>Промокоды</strong><span>Активировать код</span></button>
+        <button class="tile" data-view="help"><div class="ico">⌁</div><strong>Поддержка</strong><span>Помощь и вопросы</span></button>
+      </div>
+      <div class="notice"><b>ТЕСТОВАЯ ВЕРСИЯ</b><br>Это отдельный макет Mini App. Он пока не получает данные подписки и не управляет VPN — основной бот не изменён.</div>
+    </section>
+    <section class="view" id="profile"><button class="back" data-view="home">← Назад</button><div class="page-card"><div class="eyebrow">ЛИЧНЫЙ КАБИНЕТ</div><h2>Мой профиль</h2><div class="rowline"><span class="muted">Telegram</span><b id="username">Пользователь</b></div><div class="rowline"><span class="muted">Подписка</span><b>Демо-режим</b></div><div class="rowline"><span class="muted">Окончание</span><b>—</b></div></div></section>
+    <section class="view" id="plans"><button class="back" data-view="home">← Назад</button><div class="eyebrow">ПОДПИСКА</div><h2>Выберите тариф</h2><div class="page-card"><div class="rowline"><span>1 месяц</span><b class="price">149 ₽</b></div><div class="rowline"><span>3 месяца</span><b class="price">399 ₽</b></div><div class="rowline"><span>6 месяцев</span><b class="price">699 ₽</b></div><div class="rowline"><span>12 месяцев</span><b class="price">1 199 ₽</b></div><p class="muted">Оформление и оплата подключаются после интеграции с ботом.</p></div></section>
+    <section class="view" id="promo"><button class="back" data-view="home">← Назад</button><div class="page-card"><div class="eyebrow">БОНУСЫ</div><h2>Промокоды</h2><p class="muted">Активация промокода будет связана с системой бота.</p><input id="promoCode" placeholder="Введите промокод" style="width:100%;padding:14px;border-radius:12px;border:1px solid #343740;background:#0d0f13;color:white"><button class="ghost" id="promoBtn">ПРОВЕРИТЬ КОД</button></div></section>
+    <section class="view" id="help"><button class="back" data-view="home">← Назад</button><div class="page-card"><div class="eyebrow">МЫ НА СВЯЗИ</div><h2>Поддержка</h2><p class="muted">Здесь появится переход в службу поддержки KYLE VPN.</p></div></section>
+  </main>
+  <nav><button class="active" data-view="home"><i>⌂</i>Главная</button><button data-view="profile"><i>◉</i>Профиль</button><button data-view="plans"><i>◇</i>Тарифы</button><button data-view="help"><i>⌁</i>Помощь</button></nav>
+</div>
+<script>
+  const tg=window.Telegram?.WebApp;
+  if(tg){tg.ready();tg.expand();if(tg.initDataUnsafe?.user){const u=tg.initDataUnsafe.user;document.getElementById('avatar').textContent=(u.first_name||'K').slice(0,1).toUpperCase();document.getElementById('username').textContent=[u.first_name,u.last_name].filter(Boolean).join(' ')||'Пользователь';}}
+  function show(id){document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id===id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===id));window.scrollTo({top:0,behavior:'smooth'});}
+  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.view)));
+  document.getElementById('connect').addEventListener('click',()=>tg?.showAlert?tg.showAlert('Подключение появится после безопасной интеграции с основным ботом.'):alert('Подключение появится после интеграции.'));
+  document.getElementById('promoBtn').addEventListener('click',()=>tg?.showAlert?tg.showAlert('Проверка промокодов будет подключена позже.'):alert('Проверка промокодов будет подключена позже.'));
+</script>
+</body></html>
