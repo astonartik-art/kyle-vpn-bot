@@ -633,7 +633,8 @@ async def admin_panel(message: Message):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎁 Выдать / продлить подписку", callback_data="admin_grant_help")],
         [InlineKeyboardButton(text="🔎 Проверить подписку", callback_data="admin_check_help")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")]
+        [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
+        [InlineKeyboardButton(text="👥 Последние пользователи", callback_data="admin_users")]
     ])
     await message.answer(
         "🛠 <b>Панель администратора KYLE VPN</b>\n\nВыбери действие:",
@@ -710,6 +711,48 @@ async def check_subscription(message: Message):
         f"Действует до: {format_date(until) if until else 'Нет подписки'}",
         parse_mode="HTML"
     )
+
+
+@dp.callback_query(F.data == "admin_users")
+async def admin_users(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, created_at, subscription_until
+            FROM users
+            ORDER BY created_at DESC
+            LIMIT 10
+        """)
+        users = await cursor.fetchall()
+
+    if not users:
+        text = "👥 <b>Пользователей пока нет.</b>"
+    else:
+        lines = ["👥 <b>Последние 10 пользователей</b>", ""]
+        now = datetime.now(timezone.utc)
+        for user in users:
+            until = user["subscription_until"]
+            active = False
+            if until:
+                try:
+                    active = datetime.fromisoformat(until) > now
+                except ValueError:
+                    pass
+            name = escape(user["first_name"] or "Без имени")
+            username = f" (@{escape(user['username'])})" if user["username"] else ""
+            status = "🟢 Активна" if active else "🔴 Не активна"
+            lines.append(
+                f"• <b>{name}</b>{username}\\n"
+                f"  ID: <code>{user['tg_id']}</code> · {status}"
+            )
+        text = "\\n".join(lines)
+
+    await callback.message.answer(text, parse_mode="HTML")
+    await callback.answer()
 
 
 @dp.callback_query(F.data == "admin_stats")
