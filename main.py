@@ -725,6 +725,7 @@ async def help_handler(event):
 async def my_id(message: Message):
     await message.answer(
         f"Твой Telegram ID: <code>{message.from_user.id}</code>",
+        reply_markup=navigation_menu(),
         parse_mode="HTML"
     )
 
@@ -928,10 +929,10 @@ async def admin_users(callback: CallbackQuery):
             username = f" (@{escape(user['username'])})" if user["username"] else ""
             status = "🟢 Активна" if active else "🔴 Не активна"
             lines.append(
-                f"• <b>{name}</b>{username}\\n"
+                f"• <b>{name}</b>{username}\n"
                 f"  ID: <code>{user['tg_id']}</code> · {status}"
             )
-        text = "\\n".join(lines)
+        text = "\n".join(lines)
 
     await callback.message.answer(
         text,
