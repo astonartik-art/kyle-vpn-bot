@@ -389,14 +389,14 @@ async def ensure_vpn_client(tg_id, expiry):
 
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
-            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id}
+            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id, "limitIp": 2}
         )
     else:
         client_uuid = str(uuid.uuid4())
         await xui_request("POST", "clients/add", {
             "client": {
                 "email": email, "id": client_uuid, "flow": XUI_FLOW,
-                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 0,
+                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 2,
                 "tgId": tg_id, "enable": True,
                 "comment": f"KYLE VPN Telegram {tg_id}"
             },
