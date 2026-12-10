@@ -576,7 +576,12 @@ async def start(message: Message):
 
 @dp.callback_query(F.data == "start_button")
 async def start_from_button(callback: CallbackQuery):
-    await callback.answer("Запускаю главное меню…")
+    await callback.answer("Обновляю главное меню…")
+    # Удаляем предыдущее сообщение бота с кнопкой Start, чтобы не копить экраны.
+    try:
+        await callback.message.delete()
+    except Exception as exc:
+        print(f"Start message cleanup skipped: {str(exc)[:160]}")
     await register_user(callback.from_user)
     welcome = (
         "🛡 <b>K Y L E   V P N</b>\n"
