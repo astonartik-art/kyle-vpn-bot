@@ -5,6 +5,9 @@ import sqlite3
 import secrets
 import aiosqlite
 import aiohttp
+import json
+import uuid
+from urllib.parse import quote, urlencode
 
 from datetime import datetime, timedelta, timezone
 from html import escape
