@@ -389,14 +389,14 @@ async def ensure_vpn_client(tg_id, expiry):
 
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
-            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id, "limitIp": 2}
+            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id, "limitIp": 3}
         )
     else:
         client_uuid = str(uuid.uuid4())
         await xui_request("POST", "clients/add", {
             "client": {
                 "email": email, "id": client_uuid, "flow": XUI_FLOW,
-                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 2,
+                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 3,
                 "tgId": tg_id, "enable": True,
                 "comment": f"KYLE VPN Telegram {tg_id}"
             },
@@ -552,6 +552,7 @@ async def shop(event):
         "🛒 <b>ТАРИФЫ KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "Выбери срок подписки. Оплата проходит безопасно внутри Telegram Stars.\n\n"
+        "📱 До 3 одновременных подключений на одной подписке.\n"
         "⭐ После оплаты срок подписки автоматически добавится к текущему."
     )
 
@@ -892,7 +893,8 @@ async def connection(callback: CallbackQuery):
             "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
+            "📱 Лимит: до 3 одновременных IP-подключений."
             + vpn_details
         )
     else:
