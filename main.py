@@ -64,8 +64,11 @@ def main_menu():
             InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
         ],
         [
-            InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral"),
-            InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_help")
+            InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral")
+        ],
+        [
+            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
+            InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")
         ],
         [
             InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
@@ -599,6 +602,23 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "promo_info")
+async def promo_info(callback: CallbackQuery):
+    await callback.message.answer(
+        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Промокоды дают дополнительные дни подписки.\n"
+        "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
+        "Каждый код можно активировать один раз на аккаунт. "
+        "У промокодов есть лимит активаций и срок действия.",
+        reply_markup=navigation_menu(extra_rows=[
+            [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
         ]),
         parse_mode="HTML"
     )
