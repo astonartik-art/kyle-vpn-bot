@@ -46,37 +46,52 @@ TARIFFS = {
 
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
-    rows.append([InlineKeyboardButton(text=back_text, callback_data=back_callback)])
-    rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")])
+    rows.append([
+        InlineKeyboardButton(text=back_text, callback_data=back_callback),
+        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def main_menu():
-    # A single-column layout keeps every action visually aligned on mobile.
+    # Balanced two-column grid with full-width primary actions.
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop")],
-        [InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")],
-        [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
-        [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
-        [InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral")],
-        [InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info")],
-        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")],
-        [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
-        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")],
+        [
+            InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop"),
+            InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")
+        ],
+        [
+            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+        ],
+        [InlineKeyboardButton(text="👥 Пригласить друга  ·  +1 день", callback_data="referral")],
+        [
+            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
+            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
+        ],
+        [
+            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
+            InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")
+        ],
         [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")]
     ])
 
 
 def shop_menu():
-    rows = [
-        [InlineKeyboardButton(
-            text=f"{tariff['name']} · {tariff['stars']} ⭐",
-            callback_data=f"buy_{key}"
-        )]
-        for key, tariff in TARIFFS.items()
-    ]
-    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="home")])
-    rows.append([InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")])
+    rows = []
+    items = list(TARIFFS.items())
+    for index in range(0, len(items), 2):
+        rows.append([
+            InlineKeyboardButton(
+                text=f"{tariff['name']}  ·  {tariff['stars']} ⭐",
+                callback_data=f"buy_{key}"
+            )
+            for key, tariff in items[index:index + 2]
+        ])
+    rows.append([
+        InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 async def init_db():
@@ -521,13 +536,14 @@ async def start(message: Message):
     )
 
     welcome = (
-        "🛡 <b>KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.\n\n"
-        "Управляй подпиской, приглашай друзей и следи за подключением в одном месте.\n\n"
-        "🎁 Первый пробный период — 24 часа.\n"
-        "👥 За каждого нового друга — +1 день подписки.\n\n"
-        "Выбери нужный раздел:"
+        "🛡 <b>K Y L E   V P N</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>СВОБОДА. СКОРОСТЬ. ЗАЩИТА.</b>\n\n"
+        "Твой личный центр управления VPN.\n"
+        "Подписка, подключения и бонусы — в одном месте.\n\n"
+        "┌ 🎁 <b>24 часа</b> пробного доступа\n"
+        "└ 👥 <b>+1 день</b> за приглашённого друга\n\n"
+        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
     )
 
     if rewarded:
@@ -543,10 +559,11 @@ async def start(message: Message):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🛡 <b>KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Твой интернет. Твои правила.\n\n"
-        "Выбери, что хочешь сделать:",
+        "🛡 <b>K Y L E   V P N</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
+        "Управляй подпиской и подключениями.\n"
+        "Все возможности сервиса — ниже  ↓",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -563,15 +580,23 @@ async def admin_home(callback: CallbackQuery):
         "━━━━━━━━━━━━━━━━━━\n"
         "Управление KYLE VPN. Выбери действие:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin_grant_help")],
-            [InlineKeyboardButton(text="🔎 Проверить пользователя", callback_data="admin_check_help")],
-            [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
-            [InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")],
-            [InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")],
-            [InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")],
-            [InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")],
-            [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
-            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+            [
+                InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin_grant_help"),
+                InlineKeyboardButton(text="🔎 Проверить", callback_data="admin_check_help")
+            ],
+            [
+                InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats"),
+                InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
+            ],
+            [
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")
+            ],
+            [
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
+                InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")
+            ],
+            [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
         ]),
         parse_mode="HTML"
     )
