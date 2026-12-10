@@ -19,8 +19,6 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
-    ReplyKeyboardMarkup,
-    KeyboardButton,
     BotCommand,
     LabeledPrice,
     PreCheckoutQuery
@@ -56,23 +54,6 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
         InlineKeyboardButton(text="▶️ Start", callback_data="start_button")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-def control_keyboard():
-    # Постоянная нижняя клавиатура. Старое inline-меню остаётся без изменений.
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="🛒 Купить подписку"), KeyboardButton(text="🎁 Пробный период")],
-            [KeyboardButton(text="👤 Личный кабинет"), KeyboardButton(text="🌍 Мои подключения")],
-            [KeyboardButton(text="👥 Пригласить друга"), KeyboardButton(text="🎟 Промокоды")],
-            [KeyboardButton(text="🆘 Поддержка"), KeyboardButton(text="🎟 Промокоды")],
-            [KeyboardButton(text="⬅️ Назад"), KeyboardButton(text="🏠 Главное меню")],
-            [KeyboardButton(text="▶️ Start")]
-        ],
-        resize_keyboard=True,
-        is_persistent=True,
-        input_field_placeholder="Выбери действие KYLE VPN"
-    )
 
 
 def main_menu():
@@ -591,7 +572,6 @@ async def start(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
-    await message.answer("⌨️ Нижнее меню управления включено.", reply_markup=control_keyboard())
 
 
 @dp.callback_query(F.data == "start_button")
@@ -618,7 +598,6 @@ async def start_from_button(callback: CallbackQuery):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
-    await callback.message.answer("⌨️ Нижнее меню управления включено.", reply_markup=control_keyboard())
 
 
 @dp.callback_query(F.data == "home")
@@ -756,26 +735,21 @@ async def admin_orders(callback: CallbackQuery):
     await callback.answer()
 
 
-@dp.message(F.text == "🎟 Промокоды")
 @dp.callback_query(F.data == "promo_info")
-async def promo_info(callback):
-    promo_text = (
-        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Промокоды дают дополнительные дни подписки.\n"
-        "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
+async def promo_info(callback: CallbackQuery):
+    await callback.message.answer(
+        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Промокоды дают дополнительные дни подписки.\\n"
+        "Актуальные коды публикуются во время акций KYLE VPN.\\n\\n"
         "Каждый код можно активировать один раз на аккаунт. "
-        "У промокодов есть лимит активаций и срок действия."
+        "У промокодов есть лимит активаций и срок действия.",
+        reply_markup=navigation_menu(extra_rows=[
+            [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
+        ]),
+        parse_mode="HTML"
     )
-    promo_keyboard = navigation_menu(extra_rows=[
-        [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
-    ])
-    if isinstance(callback, Message):
-        await callback.answer(promo_text, reply_markup=promo_keyboard, parse_mode="HTML")
-    else:
-        await callback.message.answer(promo_text, reply_markup=promo_keyboard, parse_mode="HTML")
-        await callback.answer()
-
+    await callback.answer()
 
 @dp.callback_query(F.data == "promo_help")
 async def promo_help(callback: CallbackQuery):
@@ -1176,23 +1150,19 @@ async def trial(callback: CallbackQuery):
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
-    result_text = (
-        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "⏱ Срок: <b>24 часа</b>\n"
+    await callback.message.edit_text(
+        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "⏱ Срок: <b>24 часа</b>\\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
-        + vpn_details
+        + vpn_details,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
     )
-    result_keyboard = navigation_menu(extra_rows=[[
-        InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-        InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-    ]])
-    if isinstance(callback.message, Message):
-        await callback.message.answer(result_text, reply_markup=result_keyboard, parse_mode="HTML")
-        await callback.answer("Пробный период активирован!")
-    else:
-        await callback.message.edit_text(result_text, reply_markup=result_keyboard, parse_mode="HTML")
-        await callback.answer("Пробный период активирован!")
+    await callback.answer("Пробный период активирован!")
 
 @dp.callback_query(F.data.startswith("buy_"))
 async def buy(callback: CallbackQuery):
@@ -1746,16 +1716,15 @@ async def connection(callback: CallbackQuery):
             "Выбери тариф или активируй пробный период."
         )
 
-    keyboard = navigation_menu(extra_rows=[[
-        InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-        InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
-    ]])
-    if isinstance(callback, Message):
-        await callback.answer(text, reply_markup=keyboard, parse_mode="HTML")
-    else:
-        await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
-        await callback.answer()
-
+    await callback.message.edit_text(
+        text,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 @dp.message(Command("help"))
 @dp.callback_query(F.data == "help")
@@ -1780,105 +1749,6 @@ async def help_handler(event):
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
-
-
-@dp.message(F.text == "🛒 Купить подписку")
-async def bottom_shop(message: Message):
-    await shop(message)
-
-
-@dp.message(F.text == "🎁 Пробный период")
-async def bottom_trial(message: Message):
-    await trial_from_message(message)
-
-
-async def trial_from_message(message: Message):
-    user = await get_user(message.from_user.id)
-    if not user:
-        await save_user(message.from_user)
-        user = await get_user(message.from_user.id)
-    if user["trial_used"]:
-        await message.answer("ℹ️ Пробный период уже использован.")
-        return
-    end = await activate_subscription(message.from_user.id, TRIAL_HOURS / 24)
-    async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute("UPDATE users SET trial_used = 1 WHERE tg_id = ?", (message.from_user.id,))
-        await db.commit()
-    vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, end)
-    vpn_details = (
-        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
-        if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось создать ссылку')}"
-    )
-    await message.answer(
-        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "⏱ Срок: <b>24 часа</b>\n"
-        f"📅 До: <b>{format_date(end.isoformat())}</b>"
-        + vpn_details,
-        reply_markup=navigation_menu(),
-        parse_mode="HTML"
-    )
-
-
-@dp.message(F.text == "👤 Личный кабинет")
-async def bottom_profile(message: Message):
-    await profile(message)
-
-
-@dp.message(F.text == "🌍 Мои подключения")
-async def bottom_connection(message: Message):
-    await connection(message)
-
-
-@dp.message(F.text == "👥 Пригласить друга")
-async def bottom_referral(message: Message):
-    await show_referral(message)
-
-
-@dp.message(F.text == "🆘 Поддержка")
-async def bottom_help(message: Message):
-    await help_handler(message)
-
-
-@dp.message(F.text == "⬅️ Назад")
-async def bottom_back(message: Message):
-    # Универсальная кнопка возврата на главный экран меню.
-    await message.answer(
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
-        "Выбери раздел в нижнем меню или воспользуйся кнопками ниже.",
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
-
-
-@dp.message(F.text == "🏠 Главное меню")
-async def bottom_home(message: Message):
-    await message.answer(
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
-        "Управляй подпиской и подключениями.\n"
-        "Все возможности сервиса — ниже  ↓",
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
-
-
-@dp.message(F.text == "▶️ Start")
-async def bottom_start(message: Message):
-    await start(message)
-
-
-@dp.message(F.text == "ℹ️ О сервисе")
-async def bottom_about(message: Message):
-    await help_handler(message)
-
-
-@dp.message(F.text == "📄 Правила использования")
-async def bottom_terms(message: Message):
-    await help_handler(message)
 
 
 @dp.message(Command("xuitest"))
