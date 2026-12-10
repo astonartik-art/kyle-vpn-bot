@@ -65,6 +65,9 @@ def main_menu():
         ],
         [
             InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral"),
+            InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_help")
+        ],
+        [
             InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
         ],
         [
@@ -147,6 +150,27 @@ async def init_db():
                 reminder_type TEXT NOT NULL,
                 sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 PRIMARY KEY (tg_id, subscription_until, reminder_type)
+            )
+        """)
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS promo_codes (
+                code TEXT PRIMARY KEY,
+                days INTEGER NOT NULL,
+                max_uses INTEGER NOT NULL,
+                uses_count INTEGER NOT NULL DEFAULT 0,
+                expires_at TEXT,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                created_by INTEGER
+            )
+        """)
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS promo_redemptions (
+                code TEXT NOT NULL,
+                tg_id INTEGER NOT NULL,
+                redeemed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (code, tg_id)
             )
         """)
 
@@ -559,7 +583,8 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
             ],
             [
-                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")
             ],
             [
                 InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
@@ -573,6 +598,221 @@ async def admin_home(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.callback_query(F.data == "promo_help")
+async def promo_help(callback: CallbackQuery):
+    await callback.message.answer(
+        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Введи команду и свой код одним сообщением:\\n"
+        "<code>/promo KYLE2026</code>\\n\\n"
+        "Если код действителен, бонусные дни автоматически добавятся к подписке.",
+        reply_markup=navigation_menu()
+        , parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.message(Command("promo"))
+async def redeem_promo(message: Message):
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) != 2:
+        await message.answer("Формат: /promo ПРОМОКОД")
+        return
+
+    code = parts[1].strip().upper()
+    if not code or len(code) > 32:
+        await message.answer("❌ Некорректный промокод.")
+        return
+
+    await save_user(message.from_user)
+    now = datetime.now(timezone.utc)
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            db.row_factory = aiosqlite.Row
+            cursor = await db.execute(
+                "SELECT * FROM promo_codes WHERE code = ?", (code,)
+            )
+            promo = await cursor.fetchone()
+            if not promo:
+                await db.rollback()
+                await message.answer("❌ Такой промокод не найден.")
+                return
+
+            if promo["expires_at"]:
+                expiry = datetime.fromisoformat(promo["expires_at"])
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                if expiry <= now:
+                    await db.rollback()
+                    await message.answer("⌛ Срок действия промокода истёк.")
+                    return
+
+            if int(promo["uses_count"]) >= int(promo["max_uses"]):
+                await db.rollback()
+                await message.answer("❌ Лимит активаций этого промокода исчерпан.")
+                return
+
+            cursor = await db.execute(
+                "SELECT 1 FROM promo_redemptions WHERE code = ? AND tg_id = ?",
+                (code, message.from_user.id)
+            )
+            if await cursor.fetchone():
+                await db.rollback()
+                await message.answer("ℹ️ Ты уже активировал этот промокод.")
+                return
+
+            cursor = await db.execute(
+                "SELECT subscription_until FROM users WHERE tg_id = ?",
+                (message.from_user.id,)
+            )
+            user_row = await cursor.fetchone()
+            start_at = now
+            if user_row and user_row[0]:
+                current_end = datetime.fromisoformat(user_row[0])
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                if current_end > now:
+                    start_at = current_end
+
+            new_end = start_at + timedelta(days=int(promo["days"]))
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (new_end.isoformat(), message.from_user.id)
+            )
+            await db.execute(
+                "INSERT INTO promo_redemptions (code, tg_id) VALUES (?, ?)",
+                (code, message.from_user.id)
+            )
+            await db.execute(
+                "UPDATE promo_codes SET uses_count = uses_count + 1 WHERE code = ?",
+                (code,)
+            )
+            await db.commit()
+
+        link, error = await vpn_link_or_error(message.from_user.id, new_end)
+        result = (
+            f"\\n🔗 Ссылка для Happy:\\n<code>{escape(link)}</code>"
+            if link else f"\\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
+        )
+        await message.answer(
+            "🎉 <b>ПРОМОКОД АКТИВИРОВАН!</b>\\n"
+            f"🎟 Код: <b>{escape(code)}</b>\\n"
+            f"➕ Начислено дней: <b>{int(promo['days'])}</b>\\n"
+            f"📅 Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
+            + result,
+            parse_mode="HTML",
+            reply_markup=navigation_menu()
+        )
+    except Exception as exc:
+        print(f"Promo redemption failed for {message.from_user.id}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось активировать промокод. Попробуй позже или напиши в поддержку.")
+
+
+@dp.callback_query(F.data == "admin_promo_help")
+async def admin_promo_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🎟 <b>УПРАВЛЕНИЕ ПРОМОКОДАМИ</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "<b>Создать:</b>\\n"
+        "<code>/promocreate CODE DAYS USES</code>\\n"
+        "Например: <code>/promocreate KYLE2026 7 100</code>\\n\\n"
+        "<b>Создать с датой окончания (UTC):</b>\\n"
+        "<code>/promocreate CODE DAYS USES YYYY-MM-DD</code>\\n\\n"
+        "<b>Список и статистика:</b> <code>/promos</code>\\n"
+        "Промокод можно активировать один раз на пользователя.",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.message(Command("promocreate"))
+async def create_promo(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) not in (4, 5):
+        await message.answer(
+            "Формат: /promocreate CODE DAYS USES [YYYY-MM-DD]\\n"
+            "Пример: /promocreate KYLE2026 7 100"
+        )
+        return
+    code = parts[1].upper()
+    if not code.isascii() or not all(ch.isalnum() or ch in "_-" for ch in code) or not 3 <= len(code) <= 32:
+        await message.answer("❌ Код: от 3 до 32 символов, только латинские буквы, цифры, _ и -.")
+        return
+    try:
+        days = int(parts[2])
+        uses = int(parts[3])
+        if not 1 <= days <= 3650 or not 1 <= uses <= 1000000:
+            raise ValueError
+        expires_at = None
+        if len(parts) == 5:
+            expires_at = datetime.strptime(parts[4], "%Y-%m-%d").replace(
+                hour=23, minute=59, second=59, tzinfo=timezone.utc
+            ).isoformat()
+            if datetime.fromisoformat(expires_at) <= datetime.now(timezone.utc):
+                raise ValueError
+    except ValueError:
+        await message.answer("❌ Проверь дни, лимит активаций и дату YYYY-MM-DD.")
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                """
+                INSERT INTO promo_codes (code, days, max_uses, expires_at, created_by)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (code, days, uses, expires_at, message.from_user.id)
+            )
+            await db.commit()
+    except aiosqlite.IntegrityError:
+        await message.answer("❌ Такой промокод уже существует. Используй другое название.")
+        return
+
+    await message.answer(
+        "✅ <b>Промокод создан!</b>\\n"
+        f"🎟 Код: <code>{escape(code)}</code>\\n"
+        f"➕ Бонус: <b>{days} дней</b>\\n"
+        f"🔢 Активаций: <b>до {uses}</b>\\n"
+        f"⌛ До: <b>{format_date(expires_at) if expires_at else 'без срока'}</b>",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("promos"))
+async def list_promos(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT code, days, max_uses, uses_count, expires_at FROM promo_codes ORDER BY created_at DESC LIMIT 30"
+        )
+        promos = await cursor.fetchall()
+    if not promos:
+        await message.answer("🎟 Промокодов пока нет.")
+        return
+    lines = ["🎟 <b>ПРОМОКОДЫ KYLE VPN</b>", ""]
+    for promo in promos:
+        state = "🟢 активен" if int(promo["uses_count"]) < int(promo["max_uses"]) else "🔴 лимит исчерпан"
+        if promo["expires_at"] and datetime.fromisoformat(promo["expires_at"]) <= datetime.now(timezone.utc):
+            state = "⌛ истёк"
+        lines.append(
+            f"• <code>{escape(promo['code'])}</code> — +{promo['days']} дн.\\n"
+            f"  Использовано: {promo['uses_count']}/{promo['max_uses']} · {state}"
+        )
+    await message.answer("\\n".join(lines), parse_mode="HTML")
+
 
 @dp.message(Command("shop"))
 @dp.callback_query(F.data == "shop")
@@ -1119,7 +1359,8 @@ async def admin_panel(message: Message):
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
             ],
             [
-                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")
             ],
             [
                 InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
@@ -2044,6 +2285,9 @@ async def main():
         BotCommand(command="check", description="Администратор: проверить подписку"),
         BotCommand(command="grant", description="Администратор: выдать тестовую подписку"),
         BotCommand(command="stats", description="Администратор: статистика"),
+        BotCommand(command="promo", description="Активировать промокод"),
+        BotCommand(command="promos", description="Администратор: список промокодов"),
+        BotCommand(command="promocreate", description="Администратор: создать промокод"),
         BotCommand(command="myid", description="Показать мой Telegram ID")
     ])
 
