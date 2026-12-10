@@ -1887,8 +1887,11 @@ async def admin_grant_help(callback: CallbackQuery):
         return
     await callback.message.answer(
         "🎁 <b>ВЫДАЧА ПОДПИСКИ</b>\n\n"
-        "Отправь команду:\n<code>/grant TELEGRAM_ID ДНИ</code>\n"
-        "Например: <code>/grant 123456789 30</code>",
+        "Выдать подписку:\n<code>/grant TELEGRAM_ID ДНИ</code>\n"
+        "Например: <code>/grant 123456789 30</code>\n\n"
+        "Полностью аннулировать:\n<code>/revoke TELEGRAM_ID</code>\n"
+        "Например: <code>/revoke 123456789</code>\n\n"
+        "Также аннулирование доступно кнопкой в карточке пользователя.",
         reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
@@ -2250,6 +2253,9 @@ def admin_user_keyboard(tg_id, enabled=None):
         text="⏳ Продлить на 30 дней", callback_data=f"admin_extend_confirm_{tg_id}"
     )])
     rows.append([InlineKeyboardButton(
+        text="🗑 Аннулировать подписку", callback_data=f"admin_revoke_confirm_{tg_id}"
+    )])
+    rows.append([InlineKeyboardButton(
         text="🔄 Обновить карточку", callback_data=f"admin_user_{tg_id}"
     )])
     return navigation_menu(
@@ -2271,6 +2277,7 @@ async def render_admin_user(callback, tg_id):
             pass
 
     enabled = None
+    client_uuid = None
     xui_note = ""
     try:
         result = await xui_request("GET", f"inbounds/get/{int(XUI_INBOUND_ID)}")
@@ -2283,6 +2290,7 @@ async def render_admin_user(callback, tg_id):
                        if isinstance(item, dict) and item.get("email") == f"kyle_{tg_id}"), None)
         if client:
             enabled = bool(client.get("enable", True))
+            client_uuid = client.get("id")
         else:
             xui_note = "\n⚠️ Клиент не найден в 3X-UI."
     except Exception as exc:
@@ -2301,6 +2309,7 @@ async def render_admin_user(callback, tg_id):
         f"Имя: <b>{first_name}</b>\n"
         f"Username: {username}\n"
         f"Telegram ID: <code>{tg_id}</code>\n"
+        f"ID клиента (UUID): <code>{escape(str(client_uuid)) if client_uuid else 'не найден'}</code>\n"
         f"Подписка: {sub_status}\n"
         f"Действует до: <b>{format_date(until) if until else 'Нет подписки'}</b>\n"
         f"Доступ в 3X-UI: {access_status}"
@@ -2544,6 +2553,145 @@ async def admin_access_apply(callback: CallbackQuery):
             tg_id,
             "🟢 VPN-доступ восстановлен администратором." if action == "enable"
             else "🚫 VPN-доступ временно отключён администратором."
+        )
+    except Exception:
+        pass
+
+
+async def revoke_subscription_for_admin(tg_id):
+    user = await get_user(tg_id)
+    if not user:
+        raise ValueError("Пользователь не найден в базе бота.")
+
+    result = await xui_request("GET", f"inbounds/get/{int(XUI_INBOUND_ID)}")
+    inbound = result.get("obj") or {}
+    if isinstance(inbound, list):
+        inbound = inbound[0] if inbound else {}
+    settings = _as_dict(inbound.get("settings"))
+    clients = settings.get("clients") or []
+    client = next((item for item in clients
+                   if isinstance(item, dict) and item.get("email") == f"kyle_{tg_id}"), None)
+    if client:
+        await xui_request(
+            "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+            {"enable": False, "expiryTime": int(datetime.now(timezone.utc).timestamp() * 1000)}
+        )
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "UPDATE users SET subscription_until = NULL, vpn_disabled = 1 WHERE tg_id = ?",
+            (tg_id,)
+        )
+        await db.execute("DELETE FROM subscription_reminders WHERE tg_id = ?", (tg_id,))
+        await db.commit()
+    return bool(client)
+
+
+@dp.callback_query(F.data.startswith("admin_revoke_confirm_"))
+async def admin_revoke_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    rows = [[
+        InlineKeyboardButton(text="🗑 Да, аннулировать полностью",
+                             callback_data=f"admin_revoke_apply_{tg_id}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        "⚠️ <b>Полное аннулирование подписки</b>\n\n"
+        f"Пользователь: <code>{tg_id}</code>\n"
+        "Срок подписки будет удалён из базы, VPN-клиент отключён в 3X-UI. "
+        "Для повторного доступа потребуется выдать новую подписку.",
+        reply_markup=navigation_menu(back_callback=f"admin_user_{tg_id}",
+                                     back_text="⬅️ К карточке", extra_rows=rows),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_revoke_apply_"))
+async def admin_revoke_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+        client_found = await revoke_subscription_for_admin(tg_id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    except Exception as exc:
+        await callback.message.answer(
+            f"⚠️ Не удалось аннулировать подписку: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+    await callback.answer("Подписка аннулирована.")
+    await callback.message.answer(
+        "🗑 <b>Подписка полностью аннулирована.</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён' if client_found else 'не найден'}\n"
+        "Срок действия удалён из базы.",
+        reply_markup=navigation_menu(back_callback=f"admin_user_{tg_id}",
+                                     back_text="⬅️ К карточке"),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🚫 Твоя подписка KYLE VPN была аннулирована администратором. "
+            "Для восстановления доступа необходимо оформить новую подписку."
+        )
+    except Exception:
+        pass
+
+
+@dp.message(Command("revoke"))
+async def revoke_subscription_command(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: /revoke TELEGRAM_ID\nПример: /revoke 123456789",
+            reply_markup=navigation_menu(back_callback="admin_home",
+                                         back_text="⬅️ В админ-панель")
+        )
+        return
+    try:
+        tg_id = int(parts[1])
+        if tg_id <= 0:
+            raise ValueError
+        client_found = await revoke_subscription_for_admin(tg_id)
+    except ValueError as exc:
+        await message.answer(str(exc) or "Укажи корректный Telegram ID.")
+        return
+    except Exception as exc:
+        await message.answer(
+            f"⚠️ Не удалось аннулировать подписку: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        return
+    await message.answer(
+        "🗑 <b>Подписка полностью аннулирована.</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён' if client_found else 'не найден'}",
+        reply_markup=navigation_menu(back_callback="admin_home",
+                                     back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🚫 Твоя подписка KYLE VPN была аннулирована администратором. "
+            "Для восстановления доступа необходимо оформить новую подписку."
         )
     except Exception:
         pass
