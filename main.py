@@ -540,6 +540,10 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
             ],
             [
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
+                InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]
@@ -1061,6 +1065,10 @@ async def admin_panel(message: Message):
                 InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
             ],
             [
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
+                InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]
@@ -1421,6 +1429,378 @@ async def admin_monitor(callback: CallbackQuery):
         ),
         parse_mode="HTML"
     )
+
+
+
+def admin_user_keyboard(tg_id, enabled=None):
+    rows = []
+    if enabled is True:
+        rows.append([InlineKeyboardButton(
+            text="🚫 Отключить VPN", callback_data=f"admin_access_confirm_disable_{tg_id}"
+        )])
+    elif enabled is False:
+        rows.append([InlineKeyboardButton(
+            text="🟢 Восстановить VPN", callback_data=f"admin_access_confirm_enable_{tg_id}"
+        )])
+    rows.append([InlineKeyboardButton(
+        text="⏳ Продлить на 30 дней", callback_data=f"admin_extend_confirm_{tg_id}"
+    )])
+    rows.append([InlineKeyboardButton(
+        text="🔄 Обновить карточку", callback_data=f"admin_user_{tg_id}"
+    )])
+    return navigation_menu(
+        back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+    )
+
+
+async def render_admin_user(callback, tg_id):
+    user = await get_user(tg_id)
+    if not user:
+        await callback.message.answer("Пользователь не найден в базе бота.")
+        return
+    until = user["subscription_until"]
+    active = False
+    if until:
+        try:
+            active = datetime.fromisoformat(until) > datetime.now(timezone.utc)
+        except (ValueError, TypeError):
+            pass
+
+    enabled = None
+    xui_note = ""
+    try:
+        result = await xui_request("GET", f"inbounds/get/{int(XUI_INBOUND_ID)}")
+        inbound = result.get("obj") or {}
+        if isinstance(inbound, list):
+            inbound = inbound[0] if inbound else {}
+        settings = _as_dict(inbound.get("settings"))
+        clients = settings.get("clients") or []
+        client = next((item for item in clients
+                       if isinstance(item, dict) and item.get("email") == f"kyle_{tg_id}"), None)
+        if client:
+            enabled = bool(client.get("enable", True))
+        else:
+            xui_note = "\n⚠️ Клиент не найден в 3X-UI."
+    except Exception as exc:
+        xui_note = f"\n⚠️ Не удалось проверить 3X-UI: {escape(str(exc)[:160])}"
+
+    username = f"@{escape(user['username'])}" if user["username"] else "не указан"
+    first_name = escape(user["first_name"] or "Без имени")
+    sub_status = "🟢 Активна" if active else "🔴 Не активна"
+    access_status = (
+        "🟢 Включён" if enabled is True else
+        "🚫 Отключён" if enabled is False else "❔ Неизвестен"
+    )
+    body = (
+        "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Имя: <b>{first_name}</b>\n"
+        f"Username: {username}\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Подписка: {sub_status}\n"
+        f"Действует до: <b>{format_date(until) if until else 'Нет подписки'}</b>\n"
+        f"Доступ в 3X-UI: {access_status}"
+        f"{xui_note}\n\n"
+        "Выбери действие:"
+    )
+    await callback.message.answer(
+        body, reply_markup=admin_user_keyboard(tg_id, enabled), parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "admin_search")
+async def admin_search_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🔍 <b>ПОИСК ПОЛЬЗОВАТЕЛЕЙ</b>\n\n"
+        "Отправь команду с Telegram ID, username или именем:\n"
+        "<code>/find 123456789</code>\n"
+        "<code>/find username</code>\n"
+        "<code>/find Алексей</code>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.message(Command("find"))
+async def admin_find_user(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer("Формат: /find TELEGRAM_ID или /find имя/username")
+        return
+    query = parts[1].strip().lstrip("@")
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        if query.isdigit():
+            cursor = await db.execute(
+                "SELECT tg_id, username, first_name FROM users WHERE tg_id = ? LIMIT 10",
+                (int(query),)
+            )
+        else:
+            pattern = f"%{query}%"
+            cursor = await db.execute("""
+                SELECT tg_id, username, first_name FROM users
+                WHERE username LIKE ? OR first_name LIKE ?
+                ORDER BY created_at DESC LIMIT 10
+            """, (pattern, pattern))
+        found = await cursor.fetchall()
+    if not found:
+        await message.answer(
+            "Ничего не найдено. Пользователь должен хотя бы один раз запустить бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+    rows = []
+    for user in found:
+        title = escape(user["first_name"] or "Без имени")
+        if user["username"]:
+            title += f" · @{escape(user['username'])}"
+        rows.append([InlineKeyboardButton(
+            text=f"{title} · {user['tg_id']}",
+            callback_data=f"admin_user_{user['tg_id']}"
+        )])
+    await message.answer(
+        f"🔍 Найдено: <b>{len(found)}</b>. Выбери пользователя:",
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("admin_user_"))
+async def admin_user_card(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    await callback.answer("Загружаю карточку…")
+    await render_admin_user(callback, tg_id)
+
+
+@dp.callback_query(F.data == "admin_subscriptions")
+async def admin_subscriptions(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    now = datetime.now(timezone.utc)
+    soon = (now + timedelta(days=7)).isoformat()
+    now_text = now.isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, subscription_until FROM users
+            WHERE subscription_until IS NOT NULL
+              AND subscription_until > ? AND subscription_until <= ?
+            ORDER BY subscription_until ASC LIMIT 20
+        """, (now_text, soon))
+        expiring = await cursor.fetchall()
+        cursor = await db.execute("""
+            SELECT COUNT(*) FROM users
+            WHERE subscription_until IS NOT NULL AND subscription_until <= ?
+        """, (now_text,))
+        expired_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("""
+            SELECT COUNT(*) FROM users
+            WHERE subscription_until IS NOT NULL AND subscription_until > ?
+        """, (now_text,))
+        active_count = (await cursor.fetchone())[0]
+
+    lines = [
+        "⏳ <b>УПРАВЛЕНИЕ ПОДПИСКАМИ</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🟢 Активных: <b>{active_count}</b>",
+        f"⚠️ Истекают за 7 дней: <b>{len(expiring)}</b>",
+        f"🔴 Истекли: <b>{expired_count}</b>",
+        "",
+        "<b>Скоро заканчиваются:</b>"
+    ]
+    rows = []
+    for user in expiring:
+        name = escape(user["first_name"] or "Без имени")
+        remaining = max(0, (datetime.fromisoformat(user["subscription_until"]) - now).days)
+        lines.append(
+            f"• {name} · <code>{user['tg_id']}</code>\n"
+            f"  До: {format_date(user['subscription_until'])} · осталось ~{remaining} дн."
+        )
+        rows.append([InlineKeyboardButton(
+            text=f"👤 {name} · {user['tg_id']}",
+            callback_data=f"admin_user_{user['tg_id']}"
+        )])
+    if not expiring:
+        lines.append("Нет подписок, заканчивающихся в ближайшие 7 дней.")
+    await callback.message.answer(
+        "\n".join(lines),
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_access_confirm_"))
+async def admin_access_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        action, tg_id = callback.data.rsplit("_", 2)[-2:]
+        tg_id = int(tg_id)
+    except (ValueError, IndexError):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    enable = action == "enable"
+    label = "восстановить" if enable else "отключить"
+    rows = [[
+        InlineKeyboardButton(
+            text=f"✅ Да, {label}",
+            callback_data=f"admin_access_apply_{action}_{tg_id}"
+        ),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        f"Подтверди: {label} VPN для пользователя <code>{tg_id}</code>?",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_access_apply_"))
+async def admin_access_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    parts = callback.data.split("_")
+    try:
+        action, tg_id = parts[-2], int(parts[-1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    if action not in ("enable", "disable"):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    user = await get_user(tg_id)
+    if not user:
+        await callback.answer("Пользователь не найден.", show_alert=True)
+        return
+    try:
+        if action == "enable":
+            until = user["subscription_until"]
+            if not until or datetime.fromisoformat(until) <= datetime.now(timezone.utc):
+                await callback.answer("Подписка истекла. Сначала продли её.", show_alert=True)
+                return
+            await xui_request(
+                "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+                {"enable": True}
+            )
+            result_text = "🟢 VPN-доступ восстановлен."
+        else:
+            await xui_request(
+                "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+                {"enable": False}
+            )
+            result_text = "🚫 VPN-доступ отключён."
+    except Exception as exc:
+        await callback.message.answer(
+            f"⚠️ Не удалось изменить доступ: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+    await callback.answer("Готово.")
+    await callback.message.answer(
+        f"{result_text}\nПользователь: <code>{tg_id}</code>",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
+        ),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🟢 VPN-доступ восстановлен администратором." if action == "enable"
+            else "🚫 VPN-доступ временно отключён администратором."
+        )
+    except Exception:
+        pass
+
+
+@dp.callback_query(F.data.startswith("admin_extend_confirm_"))
+async def admin_extend_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    rows = [[
+        InlineKeyboardButton(
+            text="✅ Продлить на 30 дней",
+            callback_data=f"admin_extend_apply_{tg_id}"
+        ),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        f"Подтверди продление подписки пользователя <code>{tg_id}</code> на 30 дней.",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_extend_apply_"))
+async def admin_extend_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    if not await get_user(tg_id):
+        await callback.answer("Пользователь не найден.", show_alert=True)
+        return
+    end = await activate_subscription(tg_id, 30)
+    link, error = await vpn_link_or_error(tg_id, end)
+    await callback.answer("Подписка продлена.")
+    await callback.message.answer(
+        "✅ Подписка продлена на 30 дней.\n"
+        f"Пользователь: <code>{tg_id}</code>\n"
+        f"Действует до: <b>{format_date(end.isoformat())}</b>\n"
+        + (f"Ссылка для Happy:\n<code>{escape(link)}</code>" if link else f"⚠️ {escape(error or 'Не удалось обновить VPN') }"),
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
+        ),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            f"🎉 Твоя подписка KYLE VPN продлена на 30 дней!\n"
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.",
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
 
 
 @dp.callback_query(F.data == "admin_stats")
