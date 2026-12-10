@@ -1695,165 +1695,38 @@ async def connection(callback: CallbackQuery):
             pass
 
     if active:
-        text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
-            "Выбери режим подключения:"
+        vpn_link, vpn_error = await vpn_link_or_error(
+            callback.from_user.id, datetime.fromisoformat(subscription)
         )
-        rows = [
-            [InlineKeyboardButton(text="🇩🇪 Обычный VPN", callback_data="connection_normal")],
-            [InlineKeyboardButton(text="🟢 Белые списки · настройка", callback_data="connection_whitelist")]
-        ]
+        vpn_details = (
+            f"\\n🔗 <b>Ссылка для Happy:</b>\\n<code>{escape(vpn_link)}</code>"
+            if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+        )
+        text = (
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🟢 Подписка активна.\\n"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+            "📱 Лимит: до 3 одновременных IP-подключений."
+            + vpn_details
+        )
     else:
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🔴 Активной подписки пока нет.\n\n"
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🔴 Активной подписки пока нет.\\n\\n"
             "Выбери тариф или активируй пробный период."
         )
-        rows = [[InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")]]
 
     await callback.message.edit_text(
         text,
-        reply_markup=navigation_menu(extra_rows=rows),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+        ]]),
         parse_mode="HTML"
     )
     await callback.answer()
-
-
-@dp.callback_query(F.data == "connection_normal")
-async def connection_normal(callback: CallbackQuery):
-    user = await get_user(callback.from_user.id)
-    subscription = user["subscription_until"] if user else None
-    active = False
-    if subscription:
-        try:
-            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
-        except (ValueError, TypeError):
-            pass
-
-    if not active:
-        await callback.answer("Активной подписки нет.", show_alert=True)
-        return
-
-    vpn_link, vpn_error = await vpn_link_or_error(
-        callback.from_user.id, datetime.fromisoformat(subscription)
-    )
-    vpn_details = (
-        f"\n🔗 <b>Ссылка для Happ:</b>\n<code>{escape(vpn_link)}</code>"
-        if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
-    )
-    await callback.message.edit_text(
-        "🇩🇪 <b>ОБЫЧНЫЙ VPN KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "🟢 Подключение использует текущий рабочий сервер.\n"
-        f"📅 Подписка до: <b>{format_date(subscription)}</b>\n"
-        "📱 Лимит: до 3 одновременных IP-подключений."
-        + vpn_details,
-        reply_markup=navigation_menu(back_callback="connection"),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
-@dp.callback_query(F.data == "connection_whitelist")
-async def connection_whitelist(callback: CallbackQuery):
-    await callback.message.edit_text(
-        "🟢 <b>ДИАГНОСТИКА СЕТИ</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "Выбери своего мобильного оператора. Мы проведём ручную проверку по результату подключения.\\n\\n"
-        "📌 Автоматически проверить, разрешает ли оператор доступ к серверу именно с твоего телефона, бот не может. "
-        "Для корректного теста отключи Wi-Fi и используй только мобильный интернет.",
-        reply_markup=navigation_menu(back_callback="connection", extra_rows=[
-            [InlineKeyboardButton(text="МТС", callback_data="wl_operator_mts"),
-             InlineKeyboardButton(text="Билайн", callback_data="wl_operator_beeline")],
-            [InlineKeyboardButton(text="МегаФон", callback_data="wl_operator_megafon"),
-             InlineKeyboardButton(text="T2", callback_data="wl_operator_t2")]
-        ]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
-@dp.callback_query(F.data.startswith("wl_operator_"))
-async def whitelist_operator_selected(callback: CallbackQuery):
-    operators = {
-        "mts": "МТС",
-        "beeline": "Билайн",
-        "megafon": "МегаФон",
-        "t2": "T2"
-    }
-    key = callback.data.replace("wl_operator_", "", 1)
-    operator = operators.get(key)
-    if not operator:
-        await callback.answer("Оператор не распознан.", show_alert=True)
-        return
-
-    await callback.message.edit_text(
-        f"📡 <b>ПРОВЕРКА: {operator}</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "1. Отключи Wi-Fi — оставь только мобильные данные.\\n"
-        "2. Открой Happ и подключи профиль «Обычный VPN KYLE VPN».\\n"
-        "3. Проверь, открываются ли сайты и приложения.\\n"
-        "4. Вернись сюда и укажи результат.\\n\\n"
-        "Это проверяет доступность нашего обычного подключения в текущей сети, "
-        "но само по себе не подтверждает включение режима «белых списков».",
-        reply_markup=navigation_menu(back_callback="connection_whitelist", extra_rows=[
-            [InlineKeyboardButton(text="🟢 VPN подключился", callback_data=f"wl_result_{key}_ok")],
-            [InlineKeyboardButton(text="🔴 VPN не подключился", callback_data=f"wl_result_{key}_fail")]
-        ]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
-@dp.callback_query(F.data.startswith("wl_result_"))
-async def whitelist_test_result(callback: CallbackQuery):
-    parts = callback.data.split("_")
-    if len(parts) != 4:
-        await callback.answer("Некорректный результат.", show_alert=True)
-        return
-    _, _, key, result = parts
-    operators = {
-        "mts": "МТС",
-        "beeline": "Билайн",
-        "megafon": "МегаФон",
-        "t2": "T2"
-    }
-    operator = operators.get(key)
-    if not operator or result not in ("ok", "fail"):
-        await callback.answer("Некорректный результат.", show_alert=True)
-        return
-
-    outcome = "VPN подключился" if result == "ok" else "VPN не подключился"
-    if ADMIN_ID and bot:
-        try:
-            await bot.send_message(
-                int(ADMIN_ID),
-                "📡 <b>РЕЗУЛЬТАТ ДИАГНОСТИКИ KYLE VPN</b>\\n"
-                "━━━━━━━━━━━━━━━━━━\\n"
-                f"Оператор: <b>{operator}</b>\\n"
-                f"Результат: <b>{outcome}</b>\\n"
-                f"Пользователь: <code>{callback.from_user.id}</code>\\n"
-                f"Имя: {escape(callback.from_user.full_name or 'Пользователь')}",
-                parse_mode="HTML"
-            )
-        except Exception as exc:
-            print(f"Could not send whitelist diagnostic to admin: {str(exc)[:180]}")
-
-    await callback.message.edit_text(
-        "✅ <b>РЕЗУЛЬТАТ ПРИНЯТ</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        f"Оператор: <b>{operator}</b>\\n"
-        f"Результат: <b>{outcome}</b>\\n\\n"
-        "Спасибо! Результат отправлен администратору для анализа. "
-        "Один тест не гарантирует, что оператор разрешает VPN в режиме ограничений.",
-        reply_markup=navigation_menu(back_callback="connection_whitelist"),
-        parse_mode="HTML"
-    )
-    await callback.answer("Результат отправлен.")
 
 
 @dp.message(Command("help"))
