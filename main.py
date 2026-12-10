@@ -537,6 +537,9 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
             ],
             [
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor")
+            ],
+            [
                 InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
                 InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]
@@ -1185,6 +1188,236 @@ async def admin_users(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+def format_traffic_bytes(value):
+    try:
+        size = max(0, float(value or 0))
+    except (TypeError, ValueError):
+        size = 0
+    units = ("Б", "КБ", "МБ", "ГБ", "ТБ")
+    for unit in units:
+        if size < 1024 or unit == units[-1]:
+            return f"{size:.1f} {unit}" if unit != "Б" else f"{int(size)} Б"
+        size /= 1024
+
+
+def format_last_online(timestamp):
+    try:
+        value = int(timestamp or 0)
+        if value <= 0:
+            return "ещё не подключался"
+        if value < 100000000000:
+            value *= 1000
+        moment = datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+        return moment.strftime("%d.%m.%Y %H:%M UTC")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return "нет данных"
+
+
+async def get_monitoring_snapshot():
+    # The inbound list includes per-client upload/download counters.
+    inbound_list = await xui_request("GET", "inbounds/list")
+    inbounds = inbound_list.get("obj") or []
+    if isinstance(inbounds, dict):
+        inbounds = [inbounds]
+    inbound = next(
+        (item for item in inbounds
+         if isinstance(item, dict) and str(item.get("id")) == str(XUI_INBOUND_ID)),
+        None
+    )
+    if inbound is None:
+        inbound_result = await xui_request(
+            "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+        )
+        inbound = inbound_result.get("obj") or {}
+        if isinstance(inbound, list):
+            inbound = inbound[0] if inbound else {}
+    if not inbound:
+        raise RuntimeError("Не удалось получить inbound и статистику клиентов")
+
+    stats = inbound.get("clientStats") or []
+    if isinstance(stats, str):
+        try:
+            stats = json.loads(stats)
+        except ValueError:
+            stats = []
+    if isinstance(stats, dict):
+        stats = list(stats.values())
+
+    # Fallback for panel versions that omit clientStats from inbound responses.
+    if not stats:
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute("SELECT tg_id FROM users")
+            user_ids = [row[0] for row in await cursor.fetchall()]
+        for user_id in user_ids:
+            try:
+                result = await xui_request(
+                    "GET", f"inbounds/getClientTraffics/{quote(f'kyle_{user_id}', safe='')}"
+                )
+                item = result.get("obj")
+                if isinstance(item, dict):
+                    stats.append(item)
+            except Exception as exc:
+                print(f"Traffic lookup failed for {user_id}: {str(exc)[:160]}")
+
+    online_emails = set()
+    online_error = None
+    try:
+        online_result = await xui_request("POST", "inbounds/onlines")
+        online_obj = online_result.get("obj") or []
+        if isinstance(online_obj, str):
+            online_obj = json.loads(online_obj)
+        if isinstance(online_obj, list):
+            online_emails = {str(item) for item in online_obj}
+    except Exception as exc:
+        online_error = str(exc)[:180]
+        # Some panel builds expose the same method under /clients.
+        try:
+            online_result = await xui_request("POST", "clients/onlines")
+            online_obj = online_result.get("obj") or []
+            if isinstance(online_obj, str):
+                online_obj = json.loads(online_obj)
+            if isinstance(online_obj, list):
+                online_emails = {str(item) for item in online_obj}
+                online_error = None
+        except Exception as fallback_exc:
+            online_error = str(fallback_exc)[:180]
+
+    last_online = {}
+    last_error = None
+    try:
+        last_result = await xui_request("POST", "inbounds/lastOnline")
+        last_online = last_result.get("obj") or {}
+        if isinstance(last_online, str):
+            last_online = json.loads(last_online)
+        if not isinstance(last_online, dict):
+            last_online = {}
+    except Exception as exc:
+        last_error = str(exc)[:180]
+        try:
+            last_result = await xui_request("POST", "clients/lastOnline")
+            last_online = last_result.get("obj") or {}
+            if isinstance(last_online, str):
+                last_online = json.loads(last_online)
+            if not isinstance(last_online, dict):
+                last_online = {}
+            last_error = None
+        except Exception as fallback_exc:
+            last_error = str(fallback_exc)[:180]
+
+    by_email = {
+        str(item.get("email")): item
+        for item in stats
+        if isinstance(item, dict) and item.get("email")
+    }
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, subscription_until
+            FROM users
+            ORDER BY created_at DESC
+        """)
+        users = await cursor.fetchall()
+
+    rows = []
+    total_up = 0
+    total_down = 0
+    for user in users:
+        email = f"kyle_{user['tg_id']}"
+        stat = by_email.get(email, {})
+        up = int(stat.get("up") or 0)
+        down = int(stat.get("down") or 0)
+        total_up += up
+        total_down += down
+        rows.append({
+            "tg_id": user["tg_id"],
+            "name": user["first_name"] or "Пользователь",
+            "username": user["username"],
+            "email": email,
+            "up": up,
+            "down": down,
+            "online": email in online_emails,
+            "last_online": last_online.get(email),
+            "has_stats": bool(stat)
+        })
+
+    rows.sort(key=lambda item: item["up"] + item["down"], reverse=True)
+    return rows, total_up, total_down, online_error, last_error
+
+
+@dp.callback_query(F.data == "admin_monitor")
+async def admin_monitor(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    await callback.answer("Получаю данные 3X-UI…")
+    try:
+        rows, total_up, total_down, online_error, last_error = await get_monitoring_snapshot()
+    except Exception as exc:
+        await callback.message.answer(
+            "⚠️ <b>Не удалось получить мониторинг 3X-UI.</b>\n"
+            f"<code>{escape(str(exc)[:300])}</code>",
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель"
+            ),
+            parse_mode="HTML"
+        )
+        return
+
+    online_count = sum(1 for item in rows if item["online"])
+    lines = [
+        "📡 <b>МОНИТОРИНГ KYLE VPN</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"👥 Пользователей: <b>{len(rows)}</b>",
+        f"🟢 Сейчас онлайн: <b>{online_count}</b>",
+        f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
+        f"⬇️ Получено: <b>{format_traffic_bytes(total_down)}</b>",
+        f"📊 Всего трафика: <b>{format_traffic_bytes(total_up + total_down)}</b>",
+        "",
+        "<b>Пользователи по трафику:</b>"
+    ]
+
+    if not rows:
+        lines.append("Пользователей пока нет.")
+    else:
+        for item in rows[:15]:
+            name = escape(str(item["name"]))
+            username = f" (@{escape(item['username'])})" if item["username"] else ""
+            status = "🟢 Онлайн" if item["online"] else "⚪ Не в сети"
+            if item["online"]:
+                last_text = "сейчас"
+            else:
+                last_text = format_last_online(item["last_online"])
+            traffic = format_traffic_bytes(item["up"] + item["down"])
+            lines.append(
+                f"\n<b>{name}</b>{username}\n"
+                f"ID: <code>{item['tg_id']}</code> · {status}\n"
+                f"⬆️ {format_traffic_bytes(item['up'])}  "
+                f"⬇️ {format_traffic_bytes(item['down'])}\n"
+                f"Всего: <b>{traffic}</b> · Был: {last_text}"
+            )
+            if not item["has_stats"]:
+                lines.append("⚠️ Счётчики трафика пока не найдены.")
+        if len(rows) > 15:
+            lines.append(f"\nПоказаны первые 15 из {len(rows)} пользователей.")
+
+    if online_error:
+        lines.append("\n⚠️ Онлайн-статус недоступен в API этой версии панели.")
+    if last_error:
+        lines.append("⚠️ Время последней активности недоступно в API этой версии панели.")
+
+    await callback.message.answer(
+        "\n".join(lines),
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель",
+            extra_rows=[[
+                InlineKeyboardButton(text="🔄 Обновить", callback_data="admin_monitor")
+            ]]
+        ),
+        parse_mode="HTML"
+    )
 
 
 @dp.callback_query(F.data == "admin_stats")
