@@ -274,6 +274,125 @@ def format_date(value):
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
 XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
 XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
+XUI_SERVER_ADDRESS = os.getenv("XUI_SERVER_ADDRESS") or "48.102.245.45"
+XUI_FLOW = os.getenv("XUI_FLOW") or "xtls-rprx-vision"
+
+
+async def xui_request(method, path, payload=None):
+    if not XUI_BASE_URL or not XUI_API_TOKEN:
+        raise RuntimeError("Не заданы XUI_BASE_URL или XUI_API_TOKEN в Railway")
+    url = f"{XUI_BASE_URL}/panel/api/{path.lstrip('/')}"
+    headers = {"Authorization": f"Bearer {XUI_API_TOKEN}"}
+    timeout = aiohttp.ClientTimeout(total=20)
+    connector = aiohttp.TCPConnector(ssl=False)
+    async with aiohttp.ClientSession(
+        headers=headers, timeout=timeout, connector=connector
+    ) as session:
+        async with session.request(method, url, json=payload) as response:
+            raw = await response.text()
+            if response.status >= 400:
+                raise RuntimeError(f"3X-UI HTTP {response.status}: {raw[:250]}")
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                raise RuntimeError("3X-UI API вернул не JSON")
+            if isinstance(data, dict) and data.get("success") is False:
+                raise RuntimeError(data.get("msg") or "Ошибка 3X-UI API")
+            return data
+
+
+def _as_dict(value):
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            result = json.loads(value)
+            return result if isinstance(result, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
+async def ensure_vpn_client(tg_id, expiry):
+    inbound_result = await xui_request(
+        "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+    )
+    inbound = inbound_result.get("obj") or {}
+    if isinstance(inbound, list):
+        inbound = inbound[0] if inbound else {}
+    if not inbound:
+        raise RuntimeError("Inbound не найден")
+
+    stream = _as_dict(inbound.get("streamSettings"))
+    reality = _as_dict(stream.get("realitySettings"))
+    settings = _as_dict(reality.get("settings"))
+    names = reality.get("serverNames") or []
+    short_ids = reality.get("shortIds") or []
+    public_key = settings.get("publicKey") or reality.get("publicKey")
+    sni = (names[0] if names else "") or settings.get("serverName")
+    short_id = short_ids[0] if short_ids else ""
+    fingerprint = settings.get("fingerprint") or "chrome"
+    spider_x = settings.get("spiderX") or "/"
+    network = stream.get("network") or "tcp"
+    port = int(inbound.get("port") or 0)
+
+    if not port or stream.get("security") != "reality" or not public_key or not sni or not short_id:
+        raise RuntimeError("Не удалось прочитать параметры VLESS REALITY из inbound")
+
+    email = f"kyle_{tg_id}"
+    expiry_ms = int(expiry.timestamp() * 1000)
+    existing = None
+    try:
+        result = await xui_request("GET", f"clients/get/{quote(email, safe='')}")
+        existing = result.get("obj") if isinstance(result, dict) else None
+    except Exception as exc:
+        # First-time lookup may return 404; add will report real auth/config errors.
+        print(f"3X-UI client lookup: {str(exc)[:180]}")
+
+    if existing:
+        client = existing.get("client") if isinstance(existing, dict) else None
+        client = client or existing
+        client_uuid = client.get("id") if isinstance(client, dict) else None
+        if not client_uuid:
+            raise RuntimeError("Не удалось получить UUID существующего клиента")
+        await xui_request(
+            "POST", f"clients/update/{quote(email, safe='')}",
+            {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id}
+        )
+    else:
+        client_uuid = str(uuid.uuid4())
+        await xui_request("POST", "clients/add", {
+            "client": {
+                "email": email, "id": client_uuid, "flow": XUI_FLOW,
+                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 0,
+                "tgId": tg_id, "enable": True,
+                "comment": f"KYLE VPN Telegram {tg_id}"
+            },
+            "inboundIds": [int(XUI_INBOUND_ID)]
+        })
+
+    query = urlencode({
+        "type": network, "encryption": "none", "security": "reality",
+        "pbk": public_key, "fp": fingerprint, "sni": sni,
+        "sid": short_id, "spx": spider_x, "flow": XUI_FLOW
+    })
+    return (
+        f"vless://{client_uuid}@{XUI_SERVER_ADDRESS}:{port}"
+        f"?{query}#{quote(f'KYLE VPN {tg_id}')}"
+    )
+
+
+async def vpn_link_or_error(tg_id, expiry):
+    try:
+        return await ensure_vpn_client(tg_id, expiry), None
+    except Exception as exc:
+        print(f"VPN provisioning failed for {tg_id}: {str(exc)[:300]}")
+        return None, "Не удалось создать VPN-подключение. Напиши в поддержку."
+
+
+XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
+XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
+XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
 
 
 async def xui_get_inbound():
@@ -480,12 +599,18 @@ async def trial(callback: CallbackQuery):
         )
         await db.commit()
 
+    vpn_link, vpn_error = await vpn_link_or_error(callback.from_user.id, end)
+    vpn_details = (
+        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        if vpn_link else f"\n⚠️ {vpn_error}"
+    )
+
     await callback.message.edit_text(
         "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "⏱ Срок: <b>24 часа</b>\n"
-        f"📅 До: <b>{format_date(end.isoformat())}</b>\n\n"
-        "⚠️ Это активация статуса в боте. Реальный VPN-доступ появится после подключения VPN-сервера.",
+        f"📅 До: <b>{format_date(end.isoformat())}</b>"
+        + vpn_details,
         reply_markup=navigation_menu(extra_rows=[[
             InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
@@ -646,13 +771,18 @@ async def successful_payment(message: Message):
 
         await db.commit()
 
+    vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
+    vpn_details = (
+        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        if vpn_link else f"\n⚠️ {vpn_error}"
+    )
+
     await message.answer(
         "🎉 <b>Оплата прошла успешно!</b>\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
         f"Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
-        f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>\n\n"
-        "⚠️ Подписка активирована в боте. Реальный VPN-доступ появится "
-        "после подключения VPN-сервера.",
+        f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
+        + vpn_details,
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -719,12 +849,19 @@ async def connection(callback: CallbackQuery):
             pass
 
     if active:
+        vpn_link, vpn_error = await vpn_link_or_error(
+            callback.from_user.id, datetime.fromisoformat(subscription)
+        )
+        vpn_details = (
+            f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+            if vpn_link else f"\n⚠️ {vpn_error}"
+        )
         text = (
             "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\n\n"
-            "Конфигурация подключения появится после подключения VPN-сервера."
+            f"📅 Действует до: <b>{format_date(subscription)}</b>"
+            + vpn_details
         )
     else:
         text = (
@@ -838,13 +975,17 @@ async def grant_subscription(message: Message):
         return
 
     end = await activate_subscription(target_id, days)
+    vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
+    vpn_details = (
+        f"\nСсылка для Happy:\n<code>{escape(vpn_link)}</code>"
+        if vpn_link else f"\n⚠️ {vpn_error}"
+    )
     await message.answer(
         "✅ Подписка активирована вручную.\n"
         f"Пользователь: <code>{target_id}</code>\n"
         f"Срок: {days} дн.\n"
-        f"До: <b>{format_date(end.isoformat())}</b>\n\n"
-        "Пока это только статус в боте — реальный VPN-доступ "
-        "появится после подключения сервера.",
+        f"До: <b>{format_date(end.isoformat())}</b>"
+        + vpn_details,
         reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
