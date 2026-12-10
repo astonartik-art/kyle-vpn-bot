@@ -344,20 +344,24 @@ async def ensure_vpn_client(tg_id, expiry):
 
     email = f"kyle_{tg_id}"
     expiry_ms = int(expiry.timestamp() * 1000)
-    existing = None
-    try:
-        result = await xui_request("GET", f"clients/get/{quote(email, safe='')}")
-        existing = result.get("obj") if isinstance(result, dict) else None
-    except Exception as exc:
-        # First-time lookup may return 404; add will report real auth/config errors.
-        print(f"3X-UI client lookup: {str(exc)[:180]}")
 
-    if existing:
-        client = existing.get("client") if isinstance(existing, dict) else None
-        client = client or existing
-        client_uuid = client.get("id") if isinstance(client, dict) else None
-        if not client_uuid:
-            raise RuntimeError("Не удалось получить UUID существующего клиента")
+    # Read the actual Xray client UUID from the inbound settings.
+    # The separate clients/get endpoint may return a numeric database ID,
+    # which is NOT a valid VLESS UUID.
+    inbound_settings = _as_dict(inbound.get("settings"))
+    inbound_clients = inbound_settings.get("clients") or []
+    existing_client = next(
+        (item for item in inbound_clients
+         if isinstance(item, dict) and item.get("email") == email),
+        None
+    )
+    client_uuid = existing_client.get("id") if existing_client else None
+    if client_uuid:
+        try:
+            client_uuid = str(uuid.UUID(str(client_uuid)))
+        except (ValueError, TypeError, AttributeError):
+            raise RuntimeError("В 3X-UI у существующего клиента некорректный UUID")
+
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
             {"expiryTime": expiry_ms, "enable": True, "tgId": tg_id}
