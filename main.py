@@ -1839,16 +1839,14 @@ async def admin_panel(message: Message):
             ],
             [
                 InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
-                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")
+                InlineKeyboardButton(text="📋 Заявки", callback_data="admin_orders")
             ],
             [
-                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
-                InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help"),
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")
             ],
-            [
-                InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
-                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-            ]
+            [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
         ]),
         parse_mode="HTML"
     )
