@@ -1214,8 +1214,32 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         return
 
     try:
-        end = await activate_subscription(order["tg_id"], tariff["days"])
+        target_user = await get_user(order["tg_id"])
+        if not target_user:
+            raise RuntimeError("Пользователь не найден в базе бота")
+
+        now = datetime.now(timezone.utc)
+        start_at = now
+        current_until = target_user["subscription_until"]
+        if current_until:
+            try:
+                current_end = datetime.fromisoformat(current_until)
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                if current_end > now:
+                    start_at = current_end
+            except ValueError:
+                pass
+
+        end = start_at + timedelta(days=tariff["days"])
         vpn_link = await ensure_vpn_client(order["tg_id"], end)
+
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), order["tg_id"])
+            )
+            await db.commit()
     except Exception as exc:
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
