@@ -2579,7 +2579,7 @@ async def revoke_subscription_for_admin(tg_id):
 
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute(
-            "UPDATE users SET subscription_until = NULL, vpn_disabled = 1 WHERE tg_id = ?",
+            "UPDATE users SET subscription_until = NULL, vpn_disabled = 0 WHERE tg_id = ?",
             (tg_id,)
         )
         await db.execute("DELETE FROM subscription_reminders WHERE tg_id = ?", (tg_id,))
