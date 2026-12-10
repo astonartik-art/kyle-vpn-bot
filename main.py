@@ -1,6 +1,7 @@
 
 import asyncio
 import os
+import sqlite3
 import aiosqlite
 
 from datetime import datetime, timedelta, timezone
@@ -18,7 +19,9 @@ from aiogram.types import (
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
-DB_NAME = "kyle_vpn.db"
+DATA_DIR = "/app/data"
+DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
+LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
 REFERRAL_REWARD = 10
 
 bot = Bot(token=TOKEN) if TOKEN else None
@@ -64,6 +67,20 @@ def shop_menu():
 
 
 async def init_db():
+    # Keep SQLite data on the Railway Volume. On first startup, safely
+    # copy the existing database into the mounted directory if present.
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+    if (
+        not os.path.exists(DB_NAME)
+        and os.path.exists(LEGACY_DB_NAME)
+        and os.path.realpath(LEGACY_DB_NAME) != os.path.realpath(DB_NAME)
+    ):
+        with sqlite3.connect(LEGACY_DB_NAME) as source_db:
+            with sqlite3.connect(DB_NAME) as target_db:
+                source_db.backup(target_db)
+        print("Existing KYLE VPN database copied to persistent Volume.")
+
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("""
             CREATE TABLE IF NOT EXISTS users (
