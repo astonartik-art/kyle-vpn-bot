@@ -740,10 +740,10 @@ async def admin_orders(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_info")
 async def promo_info(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "Промокоды дают дополнительные дни подписки.\\n"
-        "Актуальные коды публикуются во время акций KYLE VPN.\\n\\n"
+        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Промокоды дают дополнительные дни подписки.\n"
+        "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
         "Каждый код можно активировать один раз на аккаунт. "
         "У промокодов есть лимит активаций и срок действия.",
         reply_markup=navigation_menu(extra_rows=[
@@ -977,8 +977,8 @@ async def revoke_promo_days(message: Message):
     parts = (message.text or "").split()
     if len(parts) != 3:
         await message.answer(
-            "Формат: /promorevoke TELEGRAM_ID CODE\\n"
-            "Пример: /promorevoke 123456789 KYLE2026\\n\\n"
+            "Формат: /promorevoke TELEGRAM_ID CODE\n"
+            "Пример: /promorevoke 123456789 KYLE2026\n\n"
             "Команда снимет бонусные дни этого промокода, не удаляя остальные дни подписки."
         )
         return
@@ -1046,11 +1046,11 @@ async def revoke_promo_days(message: Message):
             if link else f"⚠️ Не удалось синхронизировать сервер: {escape(error or 'ошибка')}. Проверь подключение вручную."
         )
         await message.answer(
-            "↩️ <b>БОНУС ПРОМОКОДА ОТМЕНЁН</b>\\n"
-            f"Пользователь: <code>{target_id}</code>\\n"
-            f"Промокод: <code>{escape(code)}</code>\\n"
-            f"Снято дней: <b>{int(redemption['days'])}</b>\\n"
-            f"Новая дата окончания: <b>{format_date(new_end.isoformat())}</b>\\n"
+            "↩️ <b>БОНУС ПРОМОКОДА ОТМЕНЁН</b>\n"
+            f"Пользователь: <code>{target_id}</code>\n"
+            f"Промокод: <code>{escape(code)}</code>\n"
+            f"Снято дней: <b>{int(redemption['days'])}</b>\n"
+            f"Новая дата окончания: <b>{format_date(new_end.isoformat())}</b>\n"
             f"{status}",
             parse_mode="HTML"
         )
@@ -1153,9 +1153,9 @@ async def trial(callback: CallbackQuery):
     )
 
     await callback.message.edit_text(
-        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "⏱ Срок: <b>24 часа</b>\\n"
+        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "⏱ Срок: <b>24 часа</b>\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
         + vpn_details,
         reply_markup=navigation_menu(extra_rows=[[
@@ -1696,10 +1696,10 @@ async def connection(callback: CallbackQuery):
 
     if active:
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "🟢 Подписка активна.\\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🟢 Подписка активна.\n"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
             "Выбери режим подключения:"
         )
         rows = [
@@ -1708,9 +1708,9 @@ async def connection(callback: CallbackQuery):
         ]
     else:
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "🔴 Активной подписки пока нет.\\n\\n"
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ KYLE VPN</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🔴 Активной подписки пока нет.\n\n"
             "Выбери тариф или активируй пробный период."
         )
         rows = [[InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")]]
@@ -1742,14 +1742,14 @@ async def connection_normal(callback: CallbackQuery):
         callback.from_user.id, datetime.fromisoformat(subscription)
     )
     vpn_details = (
-        f"\\n🔗 <b>Ссылка для Happ:</b>\\n<code>{escape(vpn_link)}</code>"
-        if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+        f"\n🔗 <b>Ссылка для Happ:</b>\n<code>{escape(vpn_link)}</code>"
+        if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
     )
     await callback.message.edit_text(
-        "🇩🇪 <b>ОБЫЧНЫЙ VPN KYLE VPN</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "🟢 Подключение использует текущий рабочий сервер.\\n"
-        f"📅 Подписка до: <b>{format_date(subscription)}</b>\\n"
+        "🇩🇪 <b>ОБЫЧНЫЙ VPN KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "🟢 Подключение использует текущий рабочий сервер.\n"
+        f"📅 Подписка до: <b>{format_date(subscription)}</b>\n"
         "📱 Лимит: до 3 одновременных IP-подключений."
         + vpn_details,
         reply_markup=navigation_menu(back_callback="connection"),
@@ -1761,11 +1761,11 @@ async def connection_normal(callback: CallbackQuery):
 @dp.callback_query(F.data == "connection_whitelist")
 async def connection_whitelist(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🟢 <b>РЕЖИМ «БЕЛЫЕ СПИСКИ»</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "⚙️ Режим пока не настроен.\\n\\n"
+        "🟢 <b>РЕЖИМ «БЕЛЫЕ СПИСКИ»</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "⚙️ Режим пока не настроен.\n\n"
         "Сейчас у KYLE VPN один сервер. Если мобильный оператор блокирует доступ к его адресу, "
-        "вторая ссылка на тот же сервер не станет отдельным разрешённым подключением.\\n\\n"
+        "вторая ссылка на тот же сервер не станет отдельным разрешённым подключением.\n\n"
         "Чтобы этот режим действительно работал, нужен отдельный способ подключения, "
         "официально доступный в сети оператора. Обычный VPN продолжает работать как прежде.",
         reply_markup=navigation_menu(back_callback="connection"),
@@ -1807,16 +1807,16 @@ async def xui_test(message: Message):
     try:
         inbound = await xui_get_inbound()
         await message.answer(
-            "✅ <b>Связь с 3X-UI работает!</b>\\n"
-            f"Подключение: <b>{escape(str(inbound['remark']))}</b>\\n"
-            f"ID: <code>{inbound['id']}</code> · Порт: <code>{inbound['port']}</code>\\n"
+            "✅ <b>Связь с 3X-UI работает!</b>\n"
+            f"Подключение: <b>{escape(str(inbound['remark']))}</b>\n"
+            f"ID: <code>{inbound['id']}</code> · Порт: <code>{inbound['port']}</code>\n"
             f"Протокол: <code>{escape(str(inbound['protocol']))}</code> · Защита: <code>{escape(str(inbound['security']))}</code>",
             parse_mode="HTML"
         )
     except Exception as exc:
         print(f"3X-UI connection test failed: {str(exc)[:300]}")
         await message.answer(
-            "❌ Не удалось связаться с 3X-UI. Проверь XUI_BASE_URL, токен и Web Base Path в Railway.\\n"
+            "❌ Не удалось связаться с 3X-UI. Проверь XUI_BASE_URL, токен и Web Base Path в Railway.\n"
             f"Причина: <code>{escape(str(exc)[:250])}</code>",
             parse_mode="HTML"
         )
