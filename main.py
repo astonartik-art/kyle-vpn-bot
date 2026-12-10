@@ -1043,51 +1043,28 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
-    if not PAYMENT_PROVIDER_TOKEN:
-        await callback.answer(
-            "Оплата в рублях пока не подключена. Администратору нужно добавить PAYMENT_PROVIDER_TOKEN в Railway.",
-            show_alert=True
-        )
-        return
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="🆘 Перейти в чат поддержки",
+            url="https://t.me/denisabi"
+        )],
+        [
+            InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
+            InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        ]
+    ])
 
-    payload = f"kylevpn:{key}:{callback.from_user.id}:{secrets.token_urlsafe(12)}"
-    amount_kopecks = tariff["price"] * 100
-
-    async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute("""
-            INSERT INTO payments (payload, tg_id, tariff_key, amount, currency)
-            VALUES (?, ?, ?, ?, 'RUB')
-        """, (payload, callback.from_user.id, key, amount_kopecks))
-        await db.commit()
-
-    try:
-        await bot.send_invoice(
-            chat_id=callback.from_user.id,
-            title=f"KYLE VPN — {tariff['name']}",
-            description=f"Подписка KYLE VPN на {tariff['name'].lower()}.",
-            payload=payload,
-            provider_token=PAYMENT_PROVIDER_TOKEN,
-            currency="RUB",
-            prices=[
-                LabeledPrice(
-                    label=f"{tariff['name']} — KYLE VPN",
-                    amount=amount_kopecks
-                )
-            ]
-        )
-        await callback.answer("Счёт на оплату в рублях отправлен ₽")
-    except Exception as exc:
-        async with aiosqlite.connect(DB_NAME) as db:
-            await db.execute(
-                "DELETE FROM payments WHERE payload = ? AND status = 'pending'",
-                (payload,)
-            )
-            await db.commit()
-        print(f"Не удалось отправить счёт в RUB: {exc}")
-        await callback.answer(
-            "Не удалось создать счёт. Попробуй ещё раз.",
-            show_alert=True
-        )
+    await callback.message.edit_text(
+        "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\\n"
+        f"💳 К оплате: <b>{tariff['price']} ₽</b>\\n\\n"
+        "Для оформления и оплаты напиши в нашу службу поддержки. "
+        "Специалист поможет завершить покупку и активировать подписку.",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 
 @dp.pre_checkout_query()
