@@ -1761,17 +1761,99 @@ async def connection_normal(callback: CallbackQuery):
 @dp.callback_query(F.data == "connection_whitelist")
 async def connection_whitelist(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🟢 <b>РЕЖИМ «БЕЛЫЕ СПИСКИ»</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "⚙️ Режим пока не настроен.\n\n"
-        "Сейчас у KYLE VPN один сервер. Если мобильный оператор блокирует доступ к его адресу, "
-        "вторая ссылка на тот же сервер не станет отдельным разрешённым подключением.\n\n"
-        "Чтобы этот режим действительно работал, нужен отдельный способ подключения, "
-        "официально доступный в сети оператора. Обычный VPN продолжает работать как прежде.",
-        reply_markup=navigation_menu(back_callback="connection"),
+        "🟢 <b>ДИАГНОСТИКА СЕТИ</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Выбери своего мобильного оператора. Мы проведём ручную проверку по результату подключения.\\n\\n"
+        "📌 Автоматически проверить, разрешает ли оператор доступ к серверу именно с твоего телефона, бот не может. "
+        "Для корректного теста отключи Wi-Fi и используй только мобильный интернет.",
+        reply_markup=navigation_menu(back_callback="connection", extra_rows=[
+            [InlineKeyboardButton(text="МТС", callback_data="wl_operator_mts"),
+             InlineKeyboardButton(text="Билайн", callback_data="wl_operator_beeline")],
+            [InlineKeyboardButton(text="МегаФон", callback_data="wl_operator_megafon"),
+             InlineKeyboardButton(text="T2", callback_data="wl_operator_t2")]
+        ]),
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("wl_operator_"))
+async def whitelist_operator_selected(callback: CallbackQuery):
+    operators = {
+        "mts": "МТС",
+        "beeline": "Билайн",
+        "megafon": "МегаФон",
+        "t2": "T2"
+    }
+    key = callback.data.replace("wl_operator_", "", 1)
+    operator = operators.get(key)
+    if not operator:
+        await callback.answer("Оператор не распознан.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        f"📡 <b>ПРОВЕРКА: {operator}</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "1. Отключи Wi-Fi — оставь только мобильные данные.\\n"
+        "2. Открой Happ и подключи профиль «Обычный VPN KYLE VPN».\\n"
+        "3. Проверь, открываются ли сайты и приложения.\\n"
+        "4. Вернись сюда и укажи результат.\\n\\n"
+        "Это проверяет доступность нашего обычного подключения в текущей сети, "
+        "но само по себе не подтверждает включение режима «белых списков».",
+        reply_markup=navigation_menu(back_callback="connection_whitelist", extra_rows=[
+            [InlineKeyboardButton(text="🟢 VPN подключился", callback_data=f"wl_result_{key}_ok")],
+            [InlineKeyboardButton(text="🔴 VPN не подключился", callback_data=f"wl_result_{key}_fail")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("wl_result_"))
+async def whitelist_test_result(callback: CallbackQuery):
+    parts = callback.data.split("_")
+    if len(parts) != 4:
+        await callback.answer("Некорректный результат.", show_alert=True)
+        return
+    _, _, key, result = parts
+    operators = {
+        "mts": "МТС",
+        "beeline": "Билайн",
+        "megafon": "МегаФон",
+        "t2": "T2"
+    }
+    operator = operators.get(key)
+    if not operator or result not in ("ok", "fail"):
+        await callback.answer("Некорректный результат.", show_alert=True)
+        return
+
+    outcome = "VPN подключился" if result == "ok" else "VPN не подключился"
+    if ADMIN_ID and bot:
+        try:
+            await bot.send_message(
+                int(ADMIN_ID),
+                "📡 <b>РЕЗУЛЬТАТ ДИАГНОСТИКИ KYLE VPN</b>\\n"
+                "━━━━━━━━━━━━━━━━━━\\n"
+                f"Оператор: <b>{operator}</b>\\n"
+                f"Результат: <b>{outcome}</b>\\n"
+                f"Пользователь: <code>{callback.from_user.id}</code>\\n"
+                f"Имя: {escape(callback.from_user.full_name or 'Пользователь')}",
+                parse_mode="HTML"
+            )
+        except Exception as exc:
+            print(f"Could not send whitelist diagnostic to admin: {str(exc)[:180]}")
+
+    await callback.message.edit_text(
+        "✅ <b>РЕЗУЛЬТАТ ПРИНЯТ</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"Оператор: <b>{operator}</b>\\n"
+        f"Результат: <b>{outcome}</b>\\n\\n"
+        "Спасибо! Результат отправлен администратору для анализа. "
+        "Один тест не гарантирует, что оператор разрешает VPN в режиме ограничений.",
+        reply_markup=navigation_menu(back_callback="connection_whitelist"),
+        parse_mode="HTML"
+    )
+    await callback.answer("Результат отправлен.")
 
 
 @dp.message(Command("help"))
