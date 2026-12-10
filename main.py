@@ -422,7 +422,7 @@ async def ensure_vpn_client(tg_id, expiry):
     })
     return (
         f"vless://{client_uuid}@{XUI_SERVER_ADDRESS}:{port}"
-        f"?{query}#{quote(f'KYLE VPN {tg_id}')}"
+        f"?{query}#{quote('🇩🇪 Germany | KYLE VPN')}"
     )
 
 
