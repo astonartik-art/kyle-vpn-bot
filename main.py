@@ -2,6 +2,7 @@
 import asyncio
 import os
 import sqlite3
+import secrets
 import aiosqlite
 
 from datetime import datetime, timedelta, timezone
@@ -14,7 +15,9 @@ from aiogram.types import (
     CallbackQuery,
     InlineKeyboardMarkup,
     InlineKeyboardButton,
-    BotCommand
+    BotCommand,
+    LabeledPrice,
+    PreCheckoutQuery
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -30,10 +33,10 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "1 месяц", "price": 149, "days": 30},
-    "3": {"name": "3 месяца", "price": 399, "days": 90},
-    "6": {"name": "6 месяцев", "price": 699, "days": 180},
-    "12": {"name": "12 месяцев", "price": 1199, "days": 365},
+    "1": {"name": "1 месяц", "price": 149, "stars": 100, "days": 30},
+    "3": {"name": "3 месяца", "price": 399, "stars": 270, "days": 90},
+    "6": {"name": "6 месяцев", "price": 699, "stars": 470, "days": 180},
+    "12": {"name": "12 месяцев", "price": 1199, "stars": 800, "days": 365},
 }
 
 
@@ -57,7 +60,7 @@ def shop_menu():
     for key, tariff in TARIFFS.items():
         buttons.append([
             InlineKeyboardButton(
-                text=f"{tariff['name']} — {tariff['price']} ₽",
+                text=f"{tariff['name']} — {tariff['stars']} ⭐",
                 callback_data=f"buy_{key}"
             )
         ])
@@ -111,6 +114,20 @@ async def init_db():
             await db.execute(
                 "ALTER TABLE users ADD COLUMN referred_by INTEGER"
             )
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS payments (
+                payload TEXT PRIMARY KEY,
+                tg_id INTEGER NOT NULL,
+                tariff_key TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                charge_id TEXT UNIQUE,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                paid_at TEXT
+            )
+        """)
 
         await db.commit()
 
@@ -271,8 +288,8 @@ async def home(callback: CallbackQuery):
 async def shop(event):
     text = (
         "🛒 <b>Магазин KYLE VPN</b>\n\n"
-        "Выбери подходящий тариф:\n\n"
-        "Оплата пока находится в разработке."
+        "Выбери подходящий тариф. Оплата проходит прямо здесь "
+        "в Telegram Stars (⭐)."
     )
 
     if isinstance(event, Message):
@@ -416,27 +433,159 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
-    await callback.message.edit_text(
-        "🛒 <b>Оформление подписки</b>\n\n"
-        f"Тариф: {tariff['name']}\n"
-        f"Стоимость: {tariff['price']} ₽\n\n"
-        "Автоматическая оплата ещё не подключена.\n"
-        "Мы добавим её следующим этапом.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(
-                text="⬅️ Назад к тарифам",
-                callback_data="shop"
-            )],
-            [InlineKeyboardButton(
-                text="🏠 Главное меню",
-                callback_data="home"
-            )]
-        ]),
-        parse_mode="HTML"
+    payload = f"kylevpn:{key}:{callback.from_user.id}:{secrets.token_urlsafe(12)}"
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("""
+            INSERT INTO payments (payload, tg_id, tariff_key, amount, currency)
+            VALUES (?, ?, ?, ?, 'XTR')
+        """, (payload, callback.from_user.id, key, tariff["stars"]))
+        await db.commit()
+
+    try:
+        await bot.send_invoice(
+            chat_id=callback.from_user.id,
+            title=f"KYLE VPN — {tariff['name']}",
+            description=f"Подписка KYLE VPN на {tariff['name'].lower()}.",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[
+                LabeledPrice(
+                    label=f"{tariff['name']} — KYLE VPN",
+                    amount=tariff["stars"]
+                )
+            ]
+        )
+        await callback.answer("Счёт на оплату отправлен ⭐")
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "DELETE FROM payments WHERE payload = ? AND status = 'pending'",
+                (payload,)
+            )
+            await db.commit()
+        print(f"Не удалось отправить счёт Stars: {exc}")
+        await callback.answer(
+            "Не удалось создать счёт. Попробуй ещё раз.",
+            show_alert=True
+        )
+
+
+@dp.pre_checkout_query()
+async def process_pre_checkout(query: PreCheckoutQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute("""
+            SELECT tg_id, amount, currency, status
+            FROM payments
+            WHERE payload = ?
+        """, (query.invoice_payload,))
+        payment = await cursor.fetchone()
+
+    valid = (
+        payment is not None
+        and payment[0] == query.from_user.id
+        and payment[1] == query.total_amount
+        and payment[2] == query.currency == "XTR"
+        and payment[3] == "pending"
     )
 
-    await callback.answer()
+    if not valid:
+        await query.answer(
+            ok=False,
+            error_message="Счёт недействителен или уже обработан. Открой магазин и создай новый."
+        )
+        return
 
+    await query.answer(ok=True)
+
+
+@dp.message(F.successful_payment)
+async def successful_payment(message: Message):
+    payment_info = message.successful_payment
+    payload = payment_info.invoice_payload
+    charge_id = payment_info.telegram_payment_charge_id
+    now = datetime.now(timezone.utc)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+
+        cursor = await db.execute(
+            "SELECT * FROM payments WHERE payload = ?",
+            (payload,)
+        )
+        payment = await cursor.fetchone()
+
+        if (
+            not payment
+            or payment["tg_id"] != message.from_user.id
+            or payment["currency"] != "XTR"
+            or payment["amount"] != payment_info.total_amount
+        ):
+            await db.rollback()
+            await message.answer(
+                "⭐ Telegram подтвердил платёж, но бот не смог сопоставить его со счётом. "
+                "Напиши в поддержку @denisabi и приложи идентификатор платежа:\n"
+                f"<code>{escape(charge_id)}</code>",
+                parse_mode="HTML"
+            )
+            return
+
+        if payment["status"] == "paid":
+            await db.rollback()
+            await message.answer("✅ Этот платёж уже был обработан.")
+            return
+
+        tariff = TARIFFS.get(payment["tariff_key"])
+        if not tariff:
+            await db.rollback()
+            await message.answer(
+                "Платёж получен, но тариф не найден. Напиши в поддержку @denisabi."
+            )
+            return
+
+        cursor = await db.execute(
+            "SELECT subscription_until FROM users WHERE tg_id = ?",
+            (message.from_user.id,)
+        )
+        user_row = await cursor.fetchone()
+
+        start_at = now
+        if user_row and user_row["subscription_until"]:
+            try:
+                current_end = datetime.fromisoformat(user_row["subscription_until"])
+                if current_end > now:
+                    start_at = current_end
+            except ValueError:
+                pass
+
+        new_end = start_at + timedelta(days=tariff["days"])
+
+        await db.execute("""
+            UPDATE users
+            SET subscription_until = ?
+            WHERE tg_id = ?
+        """, (new_end.isoformat(), message.from_user.id))
+
+        await db.execute("""
+            UPDATE payments
+            SET status = 'paid', charge_id = ?, paid_at = ?
+            WHERE payload = ? AND status = 'pending'
+        """, (charge_id, now.isoformat(), payload))
+
+        await db.commit()
+
+    await message.answer(
+        "🎉 <b>Оплата прошла успешно!</b>\n\n"
+        f"Тариф: <b>{tariff['name']}</b>\n"
+        f"Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
+        f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>\n\n"
+        "⚠️ Подписка активирована в боте. Реальный VPN-доступ появится "
+        "после подключения VPN-сервера.",
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
 
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
