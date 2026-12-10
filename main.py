@@ -604,14 +604,88 @@ async def admin_home(callback: CallbackQuery):
             ],
             [
                 InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
-                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help")
+                InlineKeyboardButton(text="📋 Заявки", callback_data="admin_orders")
             ],
             [
-                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search"),
-                InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help"),
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")
             ],
+            [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
             [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
         ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "admin_orders")
+async def admin_orders(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    status_labels = {
+        "awaiting_payment": "🕓 Ожидает оплаты / отметки клиента",
+        "payment_reported": "🔔 Клиент сообщил об оплате — нужна проверка",
+        "processing": "⚙️ Выдаётся VPN",
+        "paid": "✅ Оплачена и VPN выдан",
+        "rejected": "❌ Отклонена"
+    }
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT status, COUNT(*) AS amount FROM manual_orders GROUP BY status"
+        )
+        counts = {row["status"]: row["amount"] for row in await cursor.fetchall()}
+        cursor = await db.execute("""
+            SELECT o.*, u.username, u.first_name
+            FROM manual_orders o
+            LEFT JOIN users u ON u.tg_id = o.tg_id
+            ORDER BY o.id DESC
+            LIMIT 15
+        """)
+        orders = await cursor.fetchall()
+
+    total = sum(counts.values())
+    lines = [
+        "📋 <b>ЗАЯВКИ KYLE VPN</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"📨 Всего создано: <b>{total}</b>",
+        f"🕓 Ждут оплаты / отметки: <b>{counts.get('awaiting_payment', 0)}</b>",
+        f"🔔 Пришли на проверку: <b>{counts.get('payment_reported', 0)}</b>",
+        f"⚙️ Выдаётся VPN: <b>{counts.get('processing', 0)}</b>",
+        f"✅ Оплачены: <b>{counts.get('paid', 0)}</b>",
+        f"❌ Отклонены: <b>{counts.get('rejected', 0)}</b>",
+        "",
+        "<b>Последние 15 заявок:</b>"
+    ]
+
+    if not orders:
+        lines.append("Заявок пока нет.")
+    else:
+        for order in orders:
+            name = escape(order["first_name"] or "Без имени")
+            username = f"@{escape(order['username'])}" if order["username"] else "без username"
+            tariff = TARIFFS.get(order["tariff_key"], {})
+            status = status_labels.get(order["status"], escape(order["status"]))
+            lines.append(
+                f"\n<b>#{order['id']}</b> · {escape(tariff.get('name', order['tariff_key']))} · "
+                f"<b>{order['amount']} ₽</b>\n"
+                f"👤 {name} ({username}) · <code>{order['tg_id']}</code>\n"
+                f"{status}\n"
+                f"🗓 {escape(order['created_at'] or '')}"
+            )
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(
+            back_callback="admin_home",
+            back_text="⬅️ В админ-панель",
+            extra_rows=[[
+                InlineKeyboardButton(text="🔄 Обновить заявки", callback_data="admin_orders")
+            ]]
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
