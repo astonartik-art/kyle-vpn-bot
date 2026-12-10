@@ -40,37 +40,53 @@ TARIFFS = {
 }
 
 
+def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
+    rows = list(extra_rows or [])
+    rows.append([
+        InlineKeyboardButton(text=back_text, callback_data=back_callback),
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
 def main_menu():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="👥 ПРИГЛАСИТЬ ДРУГА • +1 ДЕНЬ", callback_data="referral")],
-        [InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop")],
-        [InlineKeyboardButton(text="🎁 Бесплатный пробный период", callback_data="trial")],
-        [InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")],
-        [InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")],
-        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")],
-        [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
-        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")],
+        [
+            InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop"),
+            InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")
+        ],
+        [
+            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+        ],
+        [
+            InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral"),
+            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
+        ],
+        [
+            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
+            InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")
+        ],
         [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")]
     ])
 
 
 def shop_menu():
-    buttons = []
-
-    for key, tariff in TARIFFS.items():
-        buttons.append([
-            InlineKeyboardButton(
-                text=f"{tariff['name']} — {tariff['stars']} ⭐",
+    rows = []
+    items = list(TARIFFS.items())
+    for index in range(0, len(items), 2):
+        row = []
+        for key, tariff in items[index:index + 2]:
+            row.append(InlineKeyboardButton(
+                text=f"{tariff['name']} · {tariff['stars']} ⭐",
                 callback_data=f"buy_{key}"
-            )
-        ])
-
-    buttons.append([
-        InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")
+            ))
+        rows.append(row)
+    rows.append([
+        InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
-
-    return InlineKeyboardMarkup(inline_keyboard=buttons)
-
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 async def init_db():
     # Keep SQLite data on the Railway Volume. On first startup, safely
@@ -272,11 +288,12 @@ async def start(message: Message):
     )
 
     welcome = (
-        "🛡 <b>Добро пожаловать в KYLE VPN!</b>\n\n"
-        "Твой личный VPN-сервис.\n"
-        "Покупай подписку и управляй подключением прямо здесь.\n\n"
-        "🎁 Попробуй сервис бесплатно в течение 24 часов!\n"
-        "👥 Приглашай друзей и получай +1 день подписки за каждого!\n\n"
+        "🛡 <b>KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.\n\n"
+        "Управляй подпиской, приглашай друзей и следи за подключением в одном месте.\n\n"
+        "🎁 Первый пробный период — 24 часа.\n"
+        "👥 За каждого нового друга — +1 день подписки.\n\n"
         "Выбери нужный раздел:"
     )
 
@@ -293,12 +310,42 @@ async def start(message: Message):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🛡 <b>KYLE VPN</b>\n\nВыбери нужный раздел:",
+        "🛡 <b>KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Твой интернет. Твои правила.\n\n"
+        "Выбери, что хочешь сделать:",
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
     await callback.answer()
 
+
+@dp.callback_query(F.data == "admin_home")
+async def admin_home(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.edit_text(
+        "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Управление KYLE VPN. Выбери действие:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin_grant_help"),
+                InlineKeyboardButton(text="🔎 Проверить", callback_data="admin_check_help")
+            ],
+            [
+                InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats"),
+                InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+            ]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 @dp.message(Command("shop"))
 @dp.callback_query(F.data == "shop")
@@ -320,121 +367,84 @@ async def shop(event):
 
 @dp.message(Command("referral"))
 async def referral_command(message: Message):
-    user = await get_user(message.from_user.id)
-    if not user:
-        await save_user(message.from_user)
-        user = await get_user(message.from_user.id)
-
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute(
-            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
-            (message.from_user.id,)
-        )
-        referrals_count = (await cursor.fetchone())[0]
-
-    me = await bot.get_me()
-    link = f"https://t.me/{me.username}?start=ref_{message.from_user.id}"
-    text = (
-        "👥 <b>Пригласи друга в KYLE VPN!</b>\n\n"
-        "За каждого нового пользователя, который впервые запустит бота "
-        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\n\n"
-        f"🔗 Твоя ссылка:\n<code>{link}</code>\n\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>"
-    )
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="📤 Поделиться ссылкой",
-            url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
-        )],
-        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
-    ])
-    await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
+    await show_referral(message)
 
 
 @dp.callback_query(F.data == "referral")
 async def referral(callback: CallbackQuery):
-    user = await get_user(callback.from_user.id)
+    await show_referral(callback)
 
+
+async def show_referral(event):
+    user = await get_user(event.from_user.id)
     if not user:
-        await save_user(callback.from_user)
-        user = await get_user(callback.from_user.id)
+        await save_user(event.from_user)
 
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
             "SELECT COUNT(*) FROM users WHERE referred_by = ?",
-            (callback.from_user.id,)
+            (event.from_user.id,)
         )
         referrals_count = (await cursor.fetchone())[0]
 
     me = await bot.get_me()
-    link = f"https://t.me/{me.username}?start=ref_{callback.from_user.id}"
-
+    link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
-        "👥 <b>Пригласи друга в KYLE VPN!</b>\n\n"
-        "За каждого нового пользователя, который впервые запустит бота "
-        "по твоей ссылке, ты получишь <b>+1 день подписки</b>.\n\n"
-        f"🔗 Твоя ссылка:\n<code>{link}</code>\n\n"
+        "👥 <b>ПРИГЛАШЕНИЕ ДРУЗЕЙ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Делись своей ссылкой и получай бонусы!\n\n"
+        "🎁 <b>Награда:</b> +1 день подписки за каждого нового друга.\n"
+        "🔒 Бонус начисляется один раз, когда новый пользователь впервые запускает бота по твоей ссылке.\n\n"
         f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
-        "Отправь ссылку друзьям и получай дополнительные дни подписки!"
+        f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
-
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="📤 Поделиться ссылкой",
+    keyboard = navigation_menu(extra_rows=[[
+        InlineKeyboardButton(
+            text="📤 Поделиться приглашением",
             url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
-        )],
-        [InlineKeyboardButton(
-            text="⬅️ Главное меню",
-            callback_data="home"
-        )]
-    ])
-
-    await callback.message.edit_text(
-        text,
-        reply_markup=keyboard,
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
+        )
+    ]])
+    if isinstance(event, Message):
+        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
+    else:
+        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+        await event.answer()
 
 @dp.callback_query(F.data == "trial")
 async def trial(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
-
     if not user:
         await save_user(callback.from_user)
         user = await get_user(callback.from_user.id)
 
     if user["trial_used"]:
         await callback.answer(
-            "Ты уже использовал бесплатный пробный период.",
+            "Пробный период уже использован.",
             show_alert=True
         )
         return
 
-    end = await activate_subscription(
-        callback.from_user.id,
-        TRIAL_HOURS / 24
-    )
-
+    end = await activate_subscription(callback.from_user.id, TRIAL_HOURS / 24)
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute("""
-            UPDATE users SET trial_used = 1 WHERE tg_id = ?
-        """, (callback.from_user.id,))
+        await db.execute(
+            "UPDATE users SET trial_used = 1 WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
         await db.commit()
 
     await callback.message.edit_text(
-        "🎁 <b>Пробный период активирован!</b>\n\n"
-        "Срок действия: 24 часа.\n"
-        f"Окончание: <b>{format_date(end.isoformat())}</b>\n\n"
-        "⚠️ Это тестовая активация в боте. "
-        "Реальный VPN-доступ появится после подключения VPN-сервера.",
-        reply_markup=main_menu(),
+        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "⏱ Срок: <b>24 часа</b>\n"
+        f"📅 До: <b>{format_date(end.isoformat())}</b>\n\n"
+        "⚠️ Это активация статуса в боте. Реальный VPN-доступ появится после подключения VPN-сервера.",
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
         parse_mode="HTML"
     )
-
     await callback.answer("Пробный период активирован!")
-
 
 @dp.callback_query(F.data.startswith("buy_"))
 async def buy(callback: CallbackQuery):
@@ -603,124 +613,112 @@ async def successful_payment(message: Message):
 @dp.callback_query(F.data == "profile")
 async def profile(event):
     user = await get_user(event.from_user.id)
-
     if not user:
         await save_user(event.from_user)
         user = await get_user(event.from_user.id)
 
     subscription = user["subscription_until"]
     now = datetime.now(timezone.utc)
-
+    active = False
     if subscription:
         try:
-            end = datetime.fromisoformat(subscription)
-
-            if end > now:
-                status = f"🟢 Активна до: {format_date(subscription)}"
-            else:
-                status = "🔴 Не активна"
+            active = datetime.fromisoformat(subscription) > now
         except ValueError:
-            status = "🔴 Не активна"
+            pass
+
+    if active:
+        status = f"🟢 Активна до {format_date(subscription)}"
     else:
         status = "🔴 Не активна"
 
     text = (
-        "👤 <b>Личный кабинет KYLE VPN</b>\n\n"
-        f"Имя: {escape(user['first_name'] or 'Пользователь')}\n"
-        f"Telegram ID: <code>{event.from_user.id}</code>\n"
-        f"Пробный период: {'Использован' if user['trial_used'] else 'Доступен'}\n"
-        f"💰 Баланс: <b>{user['balance'] or 0} ₽</b>\n\n"
-        f"Подписка: {status}"
+        "👤 <b>ЛИЧНЫЙ КАБИНЕТ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
+        f"ID: <code>{event.from_user.id}</code>\n\n"
+        f"📡 Подписка: <b>{status}</b>\n"
+        f"🎁 Пробный период: <b>{'Использован' if user['trial_used'] else 'Доступен'}</b>\n"
+        f"👥 Приглашено друзей: <b>{await referral_count(event.from_user.id)}</b>"
     )
-
+    keyboard = navigation_menu(extra_rows=[[
+        InlineKeyboardButton(text="🛒 Выбрать тариф", callback_data="shop"),
+        InlineKeyboardButton(text="🌍 Подключения", callback_data="connection")
+    ]])
     if isinstance(event, Message):
-        await event.answer(text, reply_markup=main_menu(), parse_mode="HTML")
+        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
-        await event.message.edit_text(
-            text, reply_markup=main_menu(), parse_mode="HTML"
-        )
+        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
 
+
+async def referral_count(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (tg_id,)
+        )
+        return (await cursor.fetchone())[0]
 
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
     subscription = user["subscription_until"] if user else None
-
     active = False
-
     if subscription:
         try:
-            active = (
-                datetime.fromisoformat(subscription)
-                > datetime.now(timezone.utc)
-            )
+            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
         except ValueError:
             pass
 
     if active:
         text = (
-            "🌍 <b>Мои подключения</b>\n\n"
-            "Подписка активна.\n"
-            "Настоящая конфигурация подключения появится после "
-            "подключения VPN-сервера."
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🟢 Подписка активна.\n"
+            f"📅 Действует до: <b>{format_date(subscription)}</b>\n\n"
+            "Конфигурация подключения появится после подключения VPN-сервера."
         )
     else:
         text = (
-            "🌍 <b>Мои подключения</b>\n\n"
-            "У тебя пока нет активной подписки.\n"
-            "Выбери тариф или получи пробный период."
+            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🔴 Активной подписки пока нет.\n\n"
+            "Выбери тариф или активируй пробный период."
         )
 
     await callback.message.edit_text(
         text,
-        reply_markup=main_menu(),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+        ]]),
         parse_mode="HTML"
     )
     await callback.answer()
-
 
 @dp.message(Command("help"))
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "🆘 <b>Поддержка KYLE VPN</b>\n\n"
-        "Нужна помощь? Напиши напрямую администратору KYLE VPN.\n\n"
-        "Также можешь посмотреть ответы на частые вопросы на сайте "
-        "или вернуться в главное меню."
+        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Мы поможем разобраться с ботом и подпиской.\n\n"
+        "💬 Нажми кнопку ниже, чтобы связаться с поддержкой.\n"
+        "📚 Информация о сервисе и правила доступны на сайте."
     )
-    support_menu = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="💬 Написать в поддержку",
-            url="https://t.me/denisabi"
-        )],
-        [InlineKeyboardButton(
-            text="❔ Частые вопросы",
-            url="https://kyle-vpn-site.vercel.app/#faq"
-        )],
-        [InlineKeyboardButton(
-            text="ℹ️ О сервисе",
-            url="https://kyle-vpn-site.vercel.app/about.html"
-        )],
-        [InlineKeyboardButton(
-            text="🔐 Политика конфиденциальности",
-            url="https://kyle-vpn-site.vercel.app/privacy.html"
-        )],
-        [InlineKeyboardButton(
-            text="📄 Правила использования",
-            url="https://kyle-vpn-site.vercel.app/terms.html"
-        )],
-        [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")]
+    keyboard = navigation_menu(extra_rows=[
+        [InlineKeyboardButton(text="💬 Написать в поддержку", url="https://t.me/denisabi")],
+        [
+            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
+            InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")
+        ],
+        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
     ])
-
     if isinstance(event, Message):
-        await event.answer(text, reply_markup=support_menu, parse_mode="HTML")
+        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
-        await event.message.edit_text(
-            text, reply_markup=support_menu, parse_mode="HTML"
-        )
+        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
-
 
 @dp.message(Command("myid"))
 async def my_id(message: Message):
@@ -790,19 +788,26 @@ async def admin_panel(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
         await message.answer("⛔ Эта команда доступна только администратору.")
         return
-
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🎁 Выдать / продлить подписку", callback_data="admin_grant_help")],
-        [InlineKeyboardButton(text="🔎 Проверить подписку", callback_data="admin_check_help")],
-        [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
-        [InlineKeyboardButton(text="👥 Последние пользователи", callback_data="admin_users")]
-    ])
     await message.answer(
-        "🛠 <b>Панель администратора KYLE VPN</b>\n\nВыбери действие:",
-        reply_markup=keyboard,
+        "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Управление KYLE VPN. Выбери действие:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin_grant_help"),
+                InlineKeyboardButton(text="🔎 Проверить", callback_data="admin_check_help")
+            ],
+            [
+                InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats"),
+                InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+            ]
+        ]),
         parse_mode="HTML"
     )
-
 
 @dp.callback_query(F.data == "admin_grant_help")
 async def admin_grant_help(callback: CallbackQuery):
@@ -810,11 +815,10 @@ async def admin_grant_help(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     await callback.message.answer(
-        "🎁 <b>Выдать или продлить подписку</b>\n\n"
-        "Отправь команду в формате:\n"
-        "<code>/grant TELEGRAM_ID ДНИ</code>\n"
-        "Например: <code>/grant 123456789 30</code>\n\n"
-        "Срок добавится к текущей подписке, если она ещё активна.",
+        "🎁 <b>ВЫДАЧА ПОДПИСКИ</b>\n\n"
+        "Отправь команду:\n<code>/grant TELEGRAM_ID ДНИ</code>\n"
+        "Например: <code>/grant 123456789 30</code>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -826,13 +830,13 @@ async def admin_check_help(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
     await callback.message.answer(
-        "🔎 Чтобы проверить подписку, отправь:\n"
-        "<code>/check TELEGRAM_ID</code>\n"
+        "🔎 <b>ПРОВЕРКА ПОДПИСКИ</b>\n\n"
+        "Отправь команду:\n<code>/check TELEGRAM_ID</code>\n"
         "Например: <code>/check 123456789</code>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
     await callback.answer()
-
 
 @dp.message(Command("check"))
 async def check_subscription(message: Message):
@@ -912,7 +916,11 @@ async def admin_users(callback: CallbackQuery):
             )
         text = "\\n".join(lines)
 
-    await callback.message.answer(text, parse_mode="HTML")
+    await callback.message.answer(
+        text,
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
     await callback.answer()
 
 
@@ -935,6 +943,7 @@ async def admin_stats_button(callback: CallbackQuery):
         "📊 <b>Статистика KYLE VPN</b>\n\n"
         f"👥 Всего пользователей: <b>{users_count}</b>\n"
         f"🟢 Активных подписок: <b>{active_count}</b>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -977,7 +986,7 @@ async def main():
         BotCommand(command="start", description="Главное меню"),
         BotCommand(command="shop", description="Купить VPN"),
         BotCommand(command="profile", description="Личный кабинет"),
-        BotCommand(command="referral", description="Пригласить друга и получить 10 ₽"),
+        BotCommand(command="referral", description="Пригласить друга и получить +1 день"),
         BotCommand(command="help", description="Поддержка"),
         BotCommand(command="admin", description="Админ-панель"),
         BotCommand(command="check", description="Администратор: проверить подписку"),
