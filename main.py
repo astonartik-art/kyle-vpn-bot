@@ -1783,7 +1783,7 @@ async def ai_support_end(callback: CallbackQuery):
     await callback.answer()
 
 
-@dp.message(F.text)
+@dp.message(F.text, lambda message: message.from_user.id in AI_SUPPORT_SESSIONS and not (message.text or "").startswith("/"))
 async def ai_support_message(message: Message):
     user_id = message.from_user.id
     if user_id not in AI_SUPPORT_SESSIONS:
