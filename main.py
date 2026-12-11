@@ -2425,7 +2425,7 @@ async def gift_stars_buy(callback: CallbackQuery):
         await db.commit()
 
     try:
-        await bot.send_invoice(
+        invoice_message = await bot.send_invoice(
             chat_id=callback.from_user.id,
             title=f"KYLE VPN — Подарок {tariff['name']}",
             description=f"Подарочная подписка KYLE VPN на {tariff['days']} дней.",
@@ -2434,6 +2434,12 @@ async def gift_stars_buy(callback: CallbackQuery):
             currency="XTR",
             prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])]
         )
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE payments SET invoice_message_id = ? WHERE payload = ? AND tg_id = ?",
+                (invoice_message.message_id, payload, callback.from_user.id)
+            )
+            await db.commit()
         await callback.answer("Счёт на подарок в Telegram Stars отправлен.")
         try:
             await bot.send_message(
