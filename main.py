@@ -71,29 +71,29 @@ def persistent_bottom_keyboard():
     )
 
 
-def navigation_menu(back_callback="home", back_text="← Назад", extra_rows=None):
+def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
     rows.append([
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
-        InlineKeyboardButton(text="⌂ Меню", callback_data="home")
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def main_menu():
-    # Luxury Minimal: short labels, balanced two-column layout.
+    # Premium compact layout; Telegram controls the actual button styling.
     rows = [
         [
-            InlineKeyboardButton(text="Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text="Бонусы", callback_data="gifts_bonus")
+            InlineKeyboardButton(text="✦ Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="Профиль", callback_data="profile"),
-            InlineKeyboardButton(text="Подключение", callback_data="connection")
+            InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
         ],
         [
-            InlineKeyboardButton(text="Start", callback_data="start_button"),
-            InlineKeyboardButton(text="Поддержка", callback_data="help")
+            InlineKeyboardButton(text="▶️ Start", callback_data="start_button"),
+            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
         ],
     ]
     if WEBAPP_URL:
@@ -120,23 +120,28 @@ async def send_main_menu(chat_id, text):
 
 def main_menu_text():
     lines = [
-        "<b>KYLE VPN</b>",
-        "<i>PRIVATE ACCESS · PREMIUM SERVICE</i>",
+        "<b>ＫＹＬＥ  ＶＰＮ</b>",
+        "<b>PREMIUM VPN SERVICE</b>",
+        "",
+        "╭───────────────",
+        "│ <b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
+        "│ Быстро. Надёжно. Без лишних границ.",
+        "╰───────────────",
+        "",
+        "<b>✦ ПРЕИМУЩЕСТВА KYLE VPN</b>",
+        "│ 🎁  24 часа пробного доступа",
+        "│ 🪙  +10 ₽ за приглашённого друга",
+        "│ 💸  5% кэшбэка за покупку тарифа",
+        "│ 🎁  Возможность подарить VPN",
+        "│ 🎡  Колесо фортуны",
+        "│ 🔐  Защищённое подключение",
+        "│ ⚡  Высокая скорость",
+        "│ 📶  Стабильное соединение",
+        "│ 💎  Премиальное качество",
         "",
         "━━━━━━━━━━━━━━━━",
-        "<b>Интернет без лишних границ.</b>",
-        "Защищённое подключение и стабильный доступ",
-        "к привычным сервисам — в одном месте.",
-        "",
-        "<b>ВАШИ ВОЗМОЖНОСТИ</b>",
-        "24 часа пробного доступа",
-        "+10 ₽ за приглашённого друга",
-        "5% кэшбэка с покупок",
-        "Подарочные подписки и бонусы",
-        "",
-        "━━━━━━━━━━━━━━━━",
-        "<b>ЛИЧНЫЙ КАБИНЕТ</b>",
-        "Выберите нужный раздел ниже."
+        "<b>ВЫБИРАЙ СВОЙ РАЗДЕЛ</b>",
+        "Нажми на нужную кнопку ниже  <b>↓</b>"
     ]
     return chr(10).join(lines)
 
@@ -152,7 +157,26 @@ def tariff_checkout_price_html(tariff):
     return tariff_price_html(tariff)
 
 def tariff_button_price(tariff):
-    return str(tariff['price']) + ' ₽'
+    price = str(tariff['price']) + '₽'
+    stickers = {
+        279: ' 🎯',
+        499: ' 🚀',
+        599: ' ⭐',
+        699: ' 👑',
+        799: ' 💠',
+        899: ' ⚡',
+        949: ' 🏆',
+        1049: ' 💫',
+        1199: ' 💎',
+        1399: ' 🥇',
+        1599: ' 🌟',
+        1999: ' ♾️',
+    }
+    if tariff['price'] == 99:
+        return price + ' 🏷️'
+    if tariff['price'] == 399:
+        return price + ' 🔥'
+    return price + stickers.get(tariff['price'], '')
 
 def shop_menu():
     short_names = {
@@ -2027,12 +2051,12 @@ async def shop(event):
         return
 
     text = (
-        "<b>KYLE VPN · ТАРИФЫ</b>\n"
-        "━━━━━━━━━━━━━━━━\n"
-        "Выберите срок доступа.\n\n"
-        "До 3 одновременных подключений.\n"
-        "Продление добавляется к текущему сроку автоматически.\n\n"
-        "<i>Выберите подходящий вариант ниже.</i>"
+        " <b>ТАРИФЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Выбери подходящий срок подписки и оставайся на связи.\n\n"
+        "📱 До 3 одновременных подключений на одной подписке.\n"
+        "✨ После оплаты срок автоматически добавится к текущему.\n"
+        " Надёжное подключение каждый день."
     )
 
     if isinstance(event, Message):
@@ -2120,27 +2144,27 @@ async def gifts_bonus(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="Пробный доступ", callback_data="trial"),
-            InlineKeyboardButton(text="Бонус дня", callback_data="daily_bonus")
+            InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
+            InlineKeyboardButton(text="💎 Бонус дня", callback_data="daily_bonus")
         ],
         [
-            InlineKeyboardButton(text="Мои подарки", callback_data="my_gifts"),
-            InlineKeyboardButton(text="Промокоды", callback_data="promo_info")
+            InlineKeyboardButton(text="🛍 Мои подарки", callback_data="my_gifts"),
+            InlineKeyboardButton(text="🎟️ Промокод", callback_data="promo_info")
         ],
         [
-            InlineKeyboardButton(text="Подарить VPN", callback_data="gift_shop"),
-            InlineKeyboardButton(text="Колесо удачи", callback_data="wheel")
+            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
+            InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
         ],
         [
-            InlineKeyboardButton(text="← Назад", callback_data="home"),
-            InlineKeyboardButton(text="Пригласить друзей", callback_data="referral")
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+            InlineKeyboardButton(text="👥 Пригласить", callback_data="referral")
         ]
     ])
     await callback.message.edit_text(
-        "<b>KYLE VPN · БОНУСЫ</b>\n"
-        "━━━━━━━━━━━━━━━━\n"
-        "Подарки, привилегии и дополнительные возможности.\n\n"
-        "<i>Выберите нужный раздел.</i>",
+        " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
+        "✨ Выбирай, чем порадуешь себя или друзей:",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
@@ -4086,15 +4110,15 @@ WHEEL_PAID_SPIN_PRICE = 10
 
 
 def wheel_menu_keyboard(free_available):
-    free_text = "Бесплатно" if free_available else "Бесплатно позже"
+    free_text = "🎡 Бесплатно" if free_available else "⏳ Бесплатно позже"
     rows = [
         [
             InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel_free_wait"),
-            InlineKeyboardButton(text="За 10 ₽", callback_data="wheel_spin_paid")
+            InlineKeyboardButton(text="💰 За 10 ₽", callback_data="wheel_spin_paid")
         ],
         [
-            InlineKeyboardButton(text="← Бонусы", callback_data="gifts_bonus"),
-            InlineKeyboardButton(text="История", callback_data="wheel_history")
+            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus"),
+            InlineKeyboardButton(text="📜 История", callback_data="wheel_history")
         ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -4144,13 +4168,13 @@ async def wheel_open(callback: CallbackQuery):
     free_available = await wheel_free_available(callback.from_user.id)
     free_text = "доступно сейчас" if free_available else "будет доступно через 24 часа после прошлого бесплатного вращения"
     await callback.message.edit_text(
-        "<b>KYLE VPN · КОЛЕСО</b>\n"
-        "━━━━━━━━━━━━━━━━\n"
-        "Испытайте удачу и получите бонус на баланс.\n\n"
-        f"Бесплатная попытка: <b>{free_text}</b>\n"
-        f"Дополнительная попытка: <b>{WHEEL_PAID_SPIN_PRICE} ₽</b>\n"
-        f"Ваш бонусный баланс: <b>{balance} ₽</b>\n\n"
-        "<i>Выигрыш зачисляется автоматически.</i>",
+        " <b>КОЛЕСО ФОРТУНЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Испытай удачу и получи бонусные рубли на свой баланс!\n\n"
+        f"🎁 Бесплатная попытка: <b>{free_text}</b>\n"
+        f"💰 Дополнительное вращение: <b>{WHEEL_PAID_SPIN_PRICE} ₽</b>\n"
+        f"👛 Твой баланс: <b>{balance} ₽</b>\n\n"
+        "<i>Выигрыш сразу зачисляется на бонусный баланс.</i>",
         reply_markup=wheel_menu_keyboard(free_available),
         parse_mode="HTML"
     )
@@ -4353,21 +4377,21 @@ async def profile(event):
 
     lifetime_spend = digital_spend + manual_spend
     ranks = [
-        (0, "GUEST", 149),
-        (149, "STANDARD", 279),
-        (279, "COMFORT", 399),
-        (399, "OPTIMUM", 499),
-        (499, "PLUS", 599),
-        (599, "ADVANCED", 699),
-        (699, "PREMIUM", 799),
-        (799, "EXPERT", 899),
-        (899, "PRO", 949),
-        (949, "VIP", 1049),
-        (1049, "MAX", 1199),
-        (1199, "ULTRA", 1399),
-        (1399, "LEGEND", 1599),
-        (1599, "ELITE", 1999),
-        (1999, "INFINITY", None),
+        (0, "👤 GUEST", 149),
+        (149, "⚪ STANDARD", 279),
+        (279, "🔹 COMFORT", 399),
+        (399, "🔷 OPTIMUM", 499),
+        (499, "🟦 PLUS", 599),
+        (599, "🟪 ADVANCED", 699),
+        (699, "💠 PREMIUM", 799),
+        (799, "🚀 EXPERT", 899),
+        (899, "⭐ PRO", 949),
+        (949, "🌟 VIP", 1049),
+        (1049, "🏅 MAX", 1199),
+        (1199, "🔥 ULTRA", 1399),
+        (1399, "👑 LEGEND", 1599),
+        (1599, "💎 ELITE", 1999),
+        (1999, "♾️ INFINITY", None),
     ]
     rank_index = max(i for i, (threshold, _, _) in enumerate(ranks) if lifetime_spend >= threshold)
     rank_threshold, rank_name, next_threshold = ranks[rank_index]
@@ -4426,35 +4450,35 @@ async def profile(event):
         else "⚪ Нет данных"
     )
     text = (
-        "<b>KYLE VPN · ЛИЧНЫЙ КАБИНЕТ</b>\n"
-        "<i>PERSONAL ACCOUNT</i>\n\n"
+        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
+        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
         f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
         f"<code>ID {event.from_user.id}</code>\n\n"
-        "<b>ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
+        "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
         f"{rank_text}\n\n"
-        "<b>СТАТУС ПОДПИСКИ</b>\n"
+        "📡 <b>СТАТУС ПОДПИСКИ</b>\n"
         f"{subscription_label}\n"
         f"{'Действует до: <b>' + format_date(subscription) + '</b>' if active else 'Выбери тариф, чтобы открыть доступ.'}"
         f"{days_left_text}\n\n"
-        "<b>БОНУСНЫЙ СЧЁТ</b>\n"
+        "💎 <b>БОНУСНЫЙ СЧЁТ</b>\n"
         f"<b>{bonus_balance} ₽</b>"
         f"{access_note}\n\n"
-        "<b>СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
+        "📊 <b>СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
         f"Подключение: <b>{connection_label}</b>"
         f"{traffic_text}"
         f"{activity_text if 'Последняя активность' in activity_text else ''}\n\n"
-        "<b>ПРИВИЛЕГИИ</b>\n"
+        "🎁 <b>ТВОИ ПРИВИЛЕГИИ</b>\n"
         f"Пробный период: <b>{'Уже использован' if user['trial_used'] else 'Можно активировать'}</b>\n"
         f"Друзей приглашено: <b>{await referral_count(event.from_user.id)}</b>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="История покупок", callback_data="payment_history"),
-            InlineKeyboardButton(text="История бонусов", callback_data="bonus_history")
+            InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
+            InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
         [
-            InlineKeyboardButton(text="Обновить", callback_data="profile"),
-            InlineKeyboardButton(text="⌂ Меню", callback_data="home")
+            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
         ]
     ])
     if isinstance(event, Message):
@@ -4661,10 +4685,10 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "<b>KYLE VPN · ПОДДЕРЖКА</b>\n"
-        "━━━━━━━━━━━━━━━━\n"
-        "Чем мы можем помочь?\n\n"
-        "Выберите тему обращения."
+        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        "Привет! 👋 Чем мы можем тебе помочь?\\n\\n"
+        "Выбери категорию обращения:"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
@@ -4699,10 +4723,10 @@ async def support_category_handler(callback: CallbackQuery):
     }
     title, prompt = categories.get(callback.data, categories["support_cat_other"])
     text = (
-        f"{title}\n"
-        "━━━━━━━━━━━━━━━━\n"
-        f"{prompt}\n\n"
-        "Свяжитесь с оператором, чтобы продолжить."
+        f"{title}\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        f"{prompt}\\n\\n"
+        "Нажми кнопку ниже, чтобы написать в поддержку."
     )
     keyboard = navigation_menu(
         back_callback="help",
