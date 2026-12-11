@@ -3003,12 +3003,12 @@ async def buy(callback: CallbackQuery):
     balance = await get_bonus_balance(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{key}"),
-            InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")
+            InlineKeyboardButton(text=f"⭐ Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{key}"),
+            InlineKeyboardButton(text=f"💰 Бонусы · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")
         ],
         [
             InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
-            InlineKeyboardButton(text="💳 Оплатить переводом", callback_data=f"regular_buy_{key}")
+            InlineKeyboardButton(text="💳 Перевод", callback_data=f"regular_buy_{key}")
         ],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
