@@ -138,7 +138,7 @@ def tariff_price_html(tariff):
 def tariff_button_price(tariff):
     old_price = tariff.get('old_price')
     if old_price and old_price > tariff['price']:
-        return '1̶4̶9̶₽ → ' + str(tariff['price']) + '₽'
+        return '¹̶⁴̶⁹̶₽  →  ' + str(tariff['price']) + '₽'
     return str(tariff['price']) + '₽'
 
 def shop_menu():
