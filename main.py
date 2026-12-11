@@ -2327,6 +2327,10 @@ async def gift_bonus_buy(callback: CallbackQuery):
             "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
             (callback.from_user.id, -tariff["price"], f"Покупка подарка KYLE VPN · {tariff['name']}")
         )
+        await db.execute(
+            "DELETE FROM renewal_authorizations WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
         await db.commit()
     link = await make_gift_link(code)
     await callback.message.edit_text(
@@ -2375,6 +2379,10 @@ async def gift_regular_buy(callback: CallbackQuery):
             (callback.from_user.id, key, tariff["price"], gift_id)
         )
         manual_id = cursor.lastrowid
+        await db.execute(
+            "DELETE FROM renewal_authorizations WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
         await db.commit()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
