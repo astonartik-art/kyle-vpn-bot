@@ -63,7 +63,9 @@ TARIFFS = {
 def persistent_bottom_keyboard():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")]
+            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")],
+            [KeyboardButton(text="✦ Тарифы"), KeyboardButton(text="🎁 Подарки")],
+            [KeyboardButton(text="◈ Профиль"), KeyboardButton(text="⌁ Подключение")]
         ],
         resize_keyboard=True,
         is_persistent=True
@@ -1138,10 +1140,7 @@ async def start(message: Message):
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-    await message.answer(
-        "✦ KYLE VPN",
-        reply_markup=main_menu()
-    )
+
     
 
 @dp.callback_query(F.data == "start_button")
@@ -1155,10 +1154,7 @@ async def start_from_button(callback: CallbackQuery):
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-    await callback.message.answer(
-        "✦ KYLE VPN",
-        reply_markup=main_menu()
-    )
+
 
 
 @dp.callback_query(F.data == "information")
@@ -2017,6 +2013,7 @@ async def revoke_promo_days(message: Message):
 
 
 @dp.message(Command("shop"))
+@dp.message(F.text == "✦ Тарифы")
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     user_id = event.from_user.id
@@ -2110,9 +2107,10 @@ async def show_referral(event):
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
 
+@dp.message(F.text == "🎁 Подарки")
 @dp.callback_query(F.data == "gifts_bonus")
-async def gifts_bonus(callback: CallbackQuery):
-    await clear_renewal_authorization(callback.from_user.id)
+async def gifts_bonus(event):
+    await clear_renewal_authorization(event.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
@@ -4268,6 +4266,7 @@ async def wheel_history(callback: CallbackQuery):
 
 
 @dp.message(Command("profile"))
+@dp.message(F.text == "◈ Профиль")
 @dp.callback_query(F.data == "profile")
 async def profile(event):
     if isinstance(event, CallbackQuery):
@@ -4564,10 +4563,12 @@ async def referral_count(tg_id):
         )
         return (await cursor.fetchone())[0]
 
+@dp.message(F.text == "⌁ Подключение")
 @dp.callback_query(F.data == "connection")
-async def connection(callback: CallbackQuery):
+async def connection(event):
     # Сразу убираем индикатор ожидания Telegram, не дожидаясь ответа VPN-панели.
-    await callback.answer("Загружаю подключения…")
+    if isinstance(event, CallbackQuery):
+        await event.answer("Загружаю подключения…")
     try:
         user = await get_user(callback.from_user.id)
         subscription = user["subscription_until"] if user else None
@@ -4586,7 +4587,7 @@ async def connection(callback: CallbackQuery):
         vpn_link = None
         if active:
             vpn_link, vpn_error = await vpn_link_or_error(
-                callback.from_user.id, expiry
+                event.from_user.id, expiry
             )
             vpn_details = (
                 f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
@@ -4609,18 +4610,23 @@ async def connection(callback: CallbackQuery):
                 "Выбери тариф или активируй пробный период."
             )
 
-        await callback.message.edit_text(
-            text,
-            reply_markup=navigation_menu(),
-            parse_mode="HTML"
-        )
+        if isinstance(event, Message):
+            await event.answer(text, reply_markup=navigation_menu(), parse_mode="HTML")
+        else:
+            await event.message.edit_text(text, reply_markup=navigation_menu(), parse_mode="HTML")
     except Exception as exc:
-        print(f"Connection menu failed for {callback.from_user.id}: {str(exc)[:300]}")
+        print(f"Connection menu failed for {event.from_user.id}: {str(exc)[:300]}")
         try:
-            await callback.message.answer(
-                "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
-                reply_markup=navigation_menu()
-            )
+            if isinstance(event, Message):
+                await event.answer(
+                    "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                    reply_markup=navigation_menu()
+                )
+            else:
+                await event.message.answer(
+                    "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                    reply_markup=navigation_menu()
+                )
         except Exception as send_exc:
             print(f"Connection fallback failed: {str(send_exc)[:200]}")
 
