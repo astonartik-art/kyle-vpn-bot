@@ -1647,16 +1647,16 @@ async def coins_page(callback: CallbackQuery):
         claimed = await cursor.fetchone() is not None
 
     text = (
-        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        f"Твой баланс: <b>{balance} монет</b>\\n\\n"
+        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"Твой баланс: <b>{balance} монет</b>\n\n"
         + (
             "✅ Бонус за подписку уже получен. Спасибо!"
             if claimed else
-            f"🎁 Подпишись на наш Telegram-канал и получи <b>+{CHANNEL_BONUS_COINS} монет</b>.\\n"
+            f"🎁 Подпишись на наш Telegram-канал и получи <b>+{CHANNEL_BONUS_COINS} монет</b>.\n"
             "После подписки нажми «Проверить подписку»."
         )
-        + "\\n\\n<i>Монеты тестовые и пока не обмениваются на деньги или дни VPN.</i>"
+        + "\n\n<i>Монеты тестовые и пока не обмениваются на деньги или дни VPN.</i>"
     )
     await callback.message.edit_text(
         text,
@@ -1713,10 +1713,10 @@ async def coins_check_subscription(callback: CallbackQuery):
         "✅ Подписка подтверждена. Бонус за этот канал уже был начислен ранее."
     )
     await callback.message.edit_text(
-        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        f"{message}\\n\\n"
-        f"Твой баланс: <b>{balance} монет</b>\\n\\n"
+        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"{message}\n\n"
+        f"Твой баланс: <b>{balance} монет</b>\n\n"
         "<i>Монеты тестовые и пока не обмениваются на деньги или дни VPN.</i>",
         reply_markup=navigation_menu(extra_rows=[[
             InlineKeyboardButton(text="🪙 Обновить баланс", callback_data="coins")
