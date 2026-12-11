@@ -1664,6 +1664,7 @@ async def profile(event):
     )
     keyboard = navigation_menu(extra_rows=[
         [
+            InlineKeyboardButton(text="💳 История оплат", callback_data="payment_history"),
             InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
             InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
         ],
@@ -1674,6 +1675,58 @@ async def profile(event):
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
+
+
+@dp.callback_query(F.data == "payment_history")
+async def payment_history(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    items = []
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, paid_at FROM payments WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            (user_id,)
+        )
+        for tariff_key, amount, paid_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": paid_at,
+                "amount": float(amount or 0) / 100,
+                "name": tariff.get("name", "Тариф " + str(tariff_key))
+            })
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, confirmed_at FROM manual_orders WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            (user_id,)
+        )
+        for tariff_key, amount, confirmed_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": confirmed_at,
+                "amount": float(amount or 0),
+                "name": tariff.get("name", "Тариф " + str(tariff_key))
+            })
+
+    items.sort(key=lambda item: item["date"] or "", reverse=True)
+    lines = ["💳 <b>ИСТОРИЯ ОПЛАТ KYLE VPN</b>", "━━━━━━━━━━━━━━━━━━"]
+    if not items:
+        lines.append("Подтверждённых оплат пока нет.")
+    else:
+        for item in items[:10]:
+            lines.append(
+                "\n• <b>" + escape(item["name"]) + "</b> — "
+                + f"{item['amount']:.0f} ₽\n  📅 {format_date(item['date'])}"
+            )
+        if len(items) > 10:
+            lines.append(f"\nПоказаны последние 10 из {len(items)} оплат.")
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Вернуться в кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 
 async def referral_count(tg_id):
