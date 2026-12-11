@@ -83,18 +83,20 @@ def main_menu():
 
 
 def main_menu_text():
-    # Premium welcome screen with centered title and a compact feature panel.
+    # Clean welcome layout: real line breaks and aligned monospace frames.
     lines = [
         "<pre>╭━━━ K Y L E   V P N ━━━╮\\n"
-        "   PREMIUM VPN SERVICE   </pre>",
+        "   PREMIUM VPN SERVICE   \\n"
+        "╰━━━━━━━━━━━━━━━━━━━━━━━╯</pre>",
         "",
         "<b>⚡ СВОБОДА • СКОРОСТЬ • ЗАЩИТА</b>",
         "Твой личный центр управления интернетом.",
         "",
-        "<pre>┌ ТВОИ ВОЗМОЖНОСТИ\\n"
-        "│ 🎁 24 часа пробного доступа\\n"
-        "│ 👥 +1 день за приглашённого друга\\n"
-        "└ 🔒 Управление подпиской в одном месте</pre>",
+        "<pre>┌ ТВОИ ВОЗМОЖНОСТИ ─────────────┐\\n"
+        "│ 🎁 Пробный доступ — 24 часа  │\\n"
+        "│ 👥 Друг — +1 день            │\\n"
+        "│ 🔒 Управление подпиской      │\\n"
+        "└─────────────────────────────┘</pre>",
         "",
         "<b>ВЫБЕРИ ДЕЙСТВИЕ НИЖЕ</b>  ↓"
     ]
