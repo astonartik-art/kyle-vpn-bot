@@ -1628,6 +1628,49 @@ async def profile(event):
         if active else "🔴 Не активна"
     )
     bonus_balance = int(user["balance"] or 0)
+
+    # Lifetime spend combines successful Telegram payments (stored in kopecks)
+    # and manually confirmed orders (stored in rubles).
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM payments "
+            "WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            (event.from_user.id,)
+        )
+        digital_spend = int((await cursor.fetchone())[0] or 0) / 100
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            (event.from_user.id,)
+        )
+        manual_spend = int((await cursor.fetchone())[0] or 0)
+
+    lifetime_spend = digital_spend + manual_spend
+    ranks = [
+        (0, "🥉 БРОНЗА", 500),
+        (500, "🥈 СЕРЕБРО", 1500),
+        (1500, "🥇 ЗОЛОТО", 3000),
+        (3000, "💎 АЛМАЗ", 5000),
+        (5000, "👑 ЛЕГЕНДА", None),
+    ]
+    rank_index = max(i for i, (threshold, _, _) in enumerate(ranks) if lifetime_spend >= threshold)
+    rank_threshold, rank_name, next_threshold = ranks[rank_index]
+    if next_threshold is None:
+        rank_progress = "🏆 Максимальный ранг достигнут!"
+    else:
+        remaining = max(0, next_threshold - lifetime_spend)
+        progress = min(10, int((lifetime_spend - rank_threshold) / (next_threshold - rank_threshold) * 10))
+        progress_bar = "▰" * progress + "▱" * (10 - progress)
+        rank_progress = (
+            f"Прогресс: <code>{progress_bar}</code>\n"
+            f"До следующего ранга: <b>{remaining:.0f} ₽</b>"
+        )
+
+    rank_text = (
+        f"🏅 Статус: <b>{rank_name}</b>\n"
+        f"💳 Покупок за всё время: <b>{lifetime_spend:.0f} ₽</b>\n"
+        f"{rank_progress}"
+    )
     traffic_text = "\n📊 Трафик: пока нет данных"
     activity_text = "\n📡 Статус соединения: нет данных"
     try:
@@ -1662,6 +1705,7 @@ async def profile(event):
         "━━━━━━━━━━━━━━━━━━\n"
         f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
         f"ID: <code>{event.from_user.id}</code>\n\n"
+        f"{rank_text}\n\n"
         f"📡 Подписка: <b>{status}</b>"
         f"{days_left_text}"
         f"\n💰 Бонусный баланс: <b>{bonus_balance} ₽</b>"
