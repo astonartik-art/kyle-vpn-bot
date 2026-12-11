@@ -2002,7 +2002,6 @@ async def gift_buy(callback: CallbackQuery):
     await callback.message.edit_text(
         " <b>ОФОРМЛЕНИЕ ПОДАРКА KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
-        "New: Оплата звездами!🫰⭐️\n\n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 Стоимость: {tariff_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
@@ -2469,6 +2468,7 @@ async def buy(callback: CallbackQuery):
     await callback.message.edit_text(
         "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
         " ━━━━━━━━━━━━━ \n"
+        "New: Оплата звездами!🫰⭐️\n\n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 Стоимость: {tariff_checkout_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
