@@ -1341,6 +1341,7 @@ async def promo_info(callback: CallbackQuery):
     await callback.message.answer(
         "🎟 <b>ПРАЗДНИЧНЫЕ ПРОМОКОДЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
+        "<b>ПРОМОКОДЫ СКОРО ПОЯВЯТСЯ💜</b>\n"
         "Каждый код можно активировать один раз на аккаунт. "
         "У промокодов есть лимит активаций и срок действия.",
         reply_markup=navigation_menu(
