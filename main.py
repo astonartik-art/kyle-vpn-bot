@@ -2632,7 +2632,7 @@ async def gift_regular_buy(callback: CallbackQuery):
             InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")
         ],
         [
-            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus"),
+            InlineKeyboardButton(text="⬅️ К подаркам", callback_data="gifts_bonus"),
             InlineKeyboardButton(text="🆘 Чат поддержки", url="https://t.me/denisabi")
         ]
     ])
