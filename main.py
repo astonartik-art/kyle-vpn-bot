@@ -2668,10 +2668,36 @@ async def regular_buy(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("bonus_buy_"))
 async def bonus_buy(callback: CallbackQuery):
+    key = callback.data.replace("bonus_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    balance = await get_bonus_balance(callback.from_user.id)
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"✅ Да, оплатить · {tariff['price']} ₽", callback_data=f"bonus_confirm_{key}")],
+        [InlineKeyboardButton(text="❌ Нет, отмена", callback_data=f"buy_{key}")]
+    ])
+    await callback.message.edit_text(
+        "⚠️ <b>ПОДТВЕРЖДЕНИЕ ОПЛАТЫ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"Ты действительно хочешь оплатить тариф <b>{tariff['name']}</b> бонусами?\n\n"
+        f"💰 К списанию: <b>{tariff['price']} ₽</b>\n"
+        f"👛 Текущий баланс: <b>{balance} ₽</b>\n\n"
+        "После подтверждения бонусы будут списаны, а VPN-доступ активирован.",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("bonus_confirm_"))
+async def bonus_confirm(callback: CallbackQuery):
     # Acknowledge immediately so Telegram does not keep the button spinner active
     # while the VPN provisioning request is running.
     await callback.answer("Проверяю бонусный баланс...")
-    key = callback.data.replace("bonus_buy_", "")
+    key = callback.data.replace("bonus_confirm_", "")
     tariff = TARIFFS.get(key)
     if not tariff:
         await callback.message.answer("Тариф не найден.")
