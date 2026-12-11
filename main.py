@@ -1144,7 +1144,7 @@ async def start(message: Message):
         return
 
     await message.answer(
-        "👋 Добро пожаловать в KYLE VPN!",
+        "KYLE VPN",
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
