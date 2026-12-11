@@ -2837,26 +2837,31 @@ async def bonus_buy(callback: CallbackQuery):
 
     updated_user = await get_user(callback.from_user.id)
     new_balance = int(updated_user["balance"] or 0) if updated_user else 0
-    await callback.message.edit_text(
-        ("🔄 <b>НЕЗАВЕРШЁННЫЙ ЗАКАЗ ВОССТАНОВЛЕН</b>\n" if resumed_order else "") +
-        "🎉 <b>ПОКУПКА ЗА БОНУСЫ УСПЕШНА!</b>\n"
+
+    # Send the actual VLESS key in the animated success message. Custom app
+    # schemes such as happ:// are rejected by Telegram inline URL buttons;
+    # the raw key can be copied into Happ, INCY or V2Ray.
+    success_text = (
+        ("🔄 <b>НЕЗАВЕРШЁННЫЙ ЗАКАЗ ВОССТАНОВЛЕН</b>\n\n" if resumed_order else "") +
+        "🎉 <b>ПОЗДРАВЛЯЕМ С ПОКУПКОЙ KYLE VPN!</b>\n"
         " ━━━━━━━━━━━━━ \n"
-        f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💸 Списано: <b>{tariff['price']} ₽</b>\n"
+        f"📦 Тариф: <b>{escape(tariff['name'])}</b>\n"
+        f"💸 Списано: <b>{tariff['price']} ₽</b> бонусами\n"
         f"💰 Остаток бонусов: <b>{new_balance} ₽</b>\n"
         f"📅 Подписка действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-        "Нажми кнопку ниже, чтобы добавить VPN в Happ.",
-        reply_markup=navigation_menu(extra_rows=(
-            [[happ_import_button(vpn_link)]] if vpn_link else []
-        ) + [[
-            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-        ]]),
-        parse_mode="HTML"
+        "🟢 <b>VPN ДОСТУП АКТИВИРОВАН!</b>\n"
+        "🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
+        f"<code>{escape(vpn_link)}</code>\n\n"
+        "Нажми на ключ, чтобы скопировать его, затем добавь в Happ, INCY или V2Ray. 🚀"
     )
     await callback.message.answer(
-        "🎉 <b>ПОЗДРАВЛЯЕМ С ПОКУПКОЙ KYLE VPN!</b>\n"
-        "Твой тариф успешно активирован. Приятного пользования! 🚀",
+        success_text,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🌐 Мои подключения", callback_data="connection"),
+            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile")
+        ], [
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
         parse_mode="HTML",
         message_effect_id="5046509860389126442"
     )
