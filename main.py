@@ -1138,10 +1138,6 @@ async def start(message: Message):
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-    await message.answer(
-        "Выбери нужный раздел:",
-        reply_markup=main_menu()
-    )
     
 
 @dp.callback_query(F.data == "start_button")
@@ -1154,10 +1150,6 @@ async def start_from_button(callback: CallbackQuery):
         welcome,
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
-    )
-    await callback.message.answer(
-        "Выбери нужный раздел:",
-        reply_markup=main_menu()
     )
 
 
