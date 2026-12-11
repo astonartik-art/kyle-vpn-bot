@@ -1347,9 +1347,6 @@ async def promo_info(callback: CallbackQuery):
         reply_markup=navigation_menu(
             back_callback="gifts_bonus",
             back_text="⬅️ Подарки и бонусы",
-            extra_rows=[
-                [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
-            ]
         ),
         parse_mode="HTML"
     )
