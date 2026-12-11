@@ -1617,10 +1617,19 @@ async def profile(event):
         except (ValueError, TypeError):
             pass
 
+    days_left_text = ""
+    if active:
+        expiry = datetime.fromisoformat(subscription)
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        days_left = max(0, int((expiry - now).total_seconds() + 86399) // 86400)
+        days_left_text = f"\n⏳ Осталось дней: <b>{days_left}</b>"
+
     status = (
         f"🟢 Активна до {format_date(subscription)}"
         if active else "🔴 Не активна"
     )
+    bonus_balance = int(user["balance"] or 0)
     traffic_text = "\n📊 Трафик: пока нет данных"
     activity_text = "\n📡 Статус соединения: нет данных"
     try:
@@ -1656,6 +1665,8 @@ async def profile(event):
         f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
         f"ID: <code>{event.from_user.id}</code>\n\n"
         f"📡 Подписка: <b>{status}</b>"
+        f"{days_left_text}"
+        f"\n💰 Бонусный баланс: <b>{bonus_balance} ₽</b>"
         f"{access_note}"
         f"{traffic_text}"
         f"{activity_text}\n\n"
