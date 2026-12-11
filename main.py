@@ -1083,7 +1083,7 @@ async def start(message: Message):
     # Restore the persistent bottom keyboard immediately after chat cleanup.
     await bot.send_message(
         chat_id=message.chat.id,
-        text="Быстрые действия:",
+        text="\u2063",
         reply_markup=persistent_bottom_keyboard()
     )
     try:
@@ -1148,7 +1148,7 @@ async def start_from_button(callback: CallbackQuery):
     await cleanup_previous_bot_messages(callback.message.chat.id)
     await bot.send_message(
         chat_id=callback.message.chat.id,
-        text="Быстрые действия:",
+        text="\u2063",
         reply_markup=persistent_bottom_keyboard()
     )
     await register_user(callback.from_user)
