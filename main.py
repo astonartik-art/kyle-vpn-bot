@@ -52,12 +52,17 @@ def start_button_row():
     return [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
 
 
+def support_button_row():
+    return [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
+
+
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
     rows.append([
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
         InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
     ])
+    rows.append(support_button_row())
     rows.append(start_button_row())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -74,9 +79,7 @@ def main_menu():
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
 
-        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")],
-        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")],
-        start_button_row()
+        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
     ]
     if WEBAPP_URL:
         rows.insert(0, [
