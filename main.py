@@ -307,6 +307,8 @@ async def init_db():
         payment_columns = {row[1] for row in await payment_columns_cursor.fetchall()}
         if "order_type" not in payment_columns:
             await db.execute("ALTER TABLE payments ADD COLUMN order_type TEXT NOT NULL DEFAULT 'subscription'")
+        if "cancel_token" not in payment_columns:
+            await db.execute("ALTER TABLE payments ADD COLUMN cancel_token TEXT")
 
         await db.execute("""
             CREATE TABLE IF NOT EXISTS manual_orders (
@@ -2301,11 +2303,12 @@ async def gift_stars_buy(callback: CallbackQuery):
 
     await save_user(callback.from_user)
     payload = f"kyle_gift_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
+    cancel_token = uuid.uuid4().hex[:16]
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute(
-            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status, order_type) "
-            "VALUES (?, ?, ?, ?, 'XTR', 'pending', 'gift')",
-            (payload, callback.from_user.id, key, tariff["stars"])
+            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status, order_type, cancel_token) "
+            "VALUES (?, ?, ?, ?, 'XTR', 'pending', 'gift', ?)",
+            (payload, callback.from_user.id, key, tariff["stars"], cancel_token)
         )
         await db.commit()
 
@@ -2317,7 +2320,10 @@ async def gift_stars_buy(callback: CallbackQuery):
             payload=payload,
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])]
+            prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])],
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
+            ]])
         )
         await callback.answer("Счёт на подарок в Telegram Stars отправлен.")
     except Exception as exc:
@@ -2849,11 +2855,12 @@ async def stars_buy(callback: CallbackQuery):
         return
 
     payload = f"kyle_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
+    cancel_token = uuid.uuid4().hex[:16]
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute(
-            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status) "
-            "VALUES (?, ?, ?, ?, 'XTR', 'pending')",
-            (payload, callback.from_user.id, key, tariff["stars"])
+            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status, cancel_token) "
+            "VALUES (?, ?, ?, ?, 'XTR', 'pending', ?)",
+            (payload, callback.from_user.id, key, tariff["stars"], cancel_token)
         )
         await db.commit()
 
@@ -2865,7 +2872,10 @@ async def stars_buy(callback: CallbackQuery):
             payload=payload,
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])]
+            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])],
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
+            ]])
         )
         await callback.answer("Счёт в Telegram Stars отправлен.")
     except Exception as exc:
@@ -2877,6 +2887,45 @@ async def stars_buy(callback: CallbackQuery):
             await db.commit()
         print(f"Telegram Stars invoice failed for {callback.from_user.id}: {str(exc)[:180]}")
         await callback.answer("Не удалось создать счёт. Попробуй ещё раз.", show_alert=True)
+
+
+@dp.callback_query(F.data.startswith("stars_cancel_"))
+async def cancel_stars_order(callback: CallbackQuery):
+    cancel_token = callback.data.replace("stars_cancel_", "", 1)
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT payload, status FROM payments WHERE cancel_token = ? AND tg_id = ? AND currency = 'XTR'",
+            (cancel_token, callback.from_user.id)
+        )
+        payment = await cursor.fetchone()
+        if not payment:
+            await callback.answer("Заказ не найден.", show_alert=True)
+            return
+        if payment[1] != "pending":
+            await callback.answer("Этот заказ уже оплачен или обработан.", show_alert=True)
+            return
+        cursor = await db.execute(
+            "UPDATE payments SET status = 'cancelled' WHERE payload = ? AND tg_id = ? AND status = 'pending'",
+            (payment[0], callback.from_user.id)
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заказ уже обработан.", show_alert=True)
+            return
+        await db.commit()
+
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    await callback.message.answer(
+        "❌ <b>ЗАКАЗ ОТМЕНЁН</b>\n"
+        "━━━━━━━━━━━━━\n"
+        "Счёт Telegram Stars отменён. Оплачивать его больше не нужно.",
+        reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ К тарифам"),
+        parse_mode="HTML"
+    )
+    await callback.answer("Заказ отменён.")
 
 
 @dp.callback_query(F.data.startswith("regular_buy_"))
