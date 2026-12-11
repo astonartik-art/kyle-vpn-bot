@@ -4239,9 +4239,7 @@ async def connection(callback: CallbackQuery):
 
         await callback.message.edit_text(
             text,
-            reply_markup=navigation_menu(extra_rows=[[
-                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-            ]]),
+            reply_markup=navigation_menu(),
             parse_mode="HTML"
         )
     except Exception as exc:
