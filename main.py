@@ -6122,22 +6122,8 @@ async def main():
 
     api_runner = await start_miniapp_api()
 
-    await bot.set_my_commands([
-        BotCommand(command="start", description="Главное меню"),
-        BotCommand(command="shop", description="Купить VPN"),
-        BotCommand(command="profile", description="Личный кабинет"),
-        BotCommand(command="referral", description="Пригласить друга и получить +1 день"),
-        BotCommand(command="help", description="Поддержка"),
-        BotCommand(command="admin", description="Админ-панель"),
-        BotCommand(command="check", description="Администратор: проверить подписку"),
-        BotCommand(command="grant", description="Администратор: выдать тестовую подписку"),
-        BotCommand(command="stats", description="Администратор: статистика"),
-        BotCommand(command="promo", description="Активировать промокод"),
-        BotCommand(command="promos", description="Администратор: список промокодов"),
-        BotCommand(command="promocreate", description="Администратор: создать промокод"),
-        BotCommand(command="promorevoke", description="Администратор: отменить бонус промокода"),
-        BotCommand(command="myid", description="Показать мой Telegram ID")
-    ])
+    # Hide Telegram's bot command menu beside the message composer.
+    await bot.set_my_commands([])
 
     print("KYLE VPN запущен!")
     reminder_task = asyncio.create_task(subscription_reminder_loop())
