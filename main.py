@@ -644,13 +644,13 @@ def subscription_renewal_block_reason(subscription_until, now=None):
     days_left = max(1, int((remaining.total_seconds() + 86399) // 86400))
     renewal_date = expiry - SUBSCRIPTION_RENEWAL_WINDOW
     return (
-        "⛔ <b>ПОВТОРНАЯ ПОКУПКА ПОКА НЕДОСТУПНА</b>\\n"
-        " ━━━━━━━━━━━━━ \\n"
-        "У тебя уже есть активная подписка KYLE VPN.\\n\\n"
-        f"📅 Действует до: <b>{format_date(expiry.isoformat())}</b>\\n"
-        f"⏳ Осталось примерно: <b>{days_left} дн.</b>\\n\\n"
+        "⛔ <b>ПОВТОРНАЯ ПОКУПКА ПОКА НЕДОСТУПНА</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "У тебя уже есть активная подписка KYLE VPN.\n\n"
+        f"📅 Действует до: <b>{format_date(expiry.isoformat())}</b>\n"
+        f"⏳ Осталось примерно: <b>{days_left} дн.</b>\n\n"
         "Продление откроется за 3 дня до окончания подписки — "
-        f"<b>{format_date(renewal_date.isoformat())}</b>.\\n"
+        f"<b>{format_date(renewal_date.isoformat())}</b>.\n"
         "Мы также пришлём уведомление, когда продление станет доступно."
     )
 
@@ -3174,7 +3174,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                     show_alert=True
                 )
                 await callback.message.answer(
-                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\\n{renewal_block}",
+                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\n{renewal_block}",
                     parse_mode="HTML"
                 )
                 return
@@ -3461,9 +3461,9 @@ async def successful_payment(message: Message):
                 if ADMIN_ID:
                     await bot.send_message(
                         int(ADMIN_ID),
-                        "⚠️ <b>ПЛАТЁЖ ТРЕБУЕТ ВОЗВРАТА</b>\\n"
-                        f"Пользователь: <code>{message.from_user.id}</code>\\n"
-                        f"Платёж: <code>{escape(charge_id)}</code>\\n"
+                        "⚠️ <b>ПЛАТЁЖ ТРЕБУЕТ ВОЗВРАТА</b>\n"
+                        f"Пользователь: <code>{message.from_user.id}</code>\n"
+                        f"Платёж: <code>{escape(charge_id)}</code>\n"
                         "Покупка пришла после изменения срока подписки; доступ повторно не продлён.",
                         parse_mode="HTML"
                     )
