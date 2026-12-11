@@ -593,6 +593,17 @@ async def get_user(tg_id):
         return await cursor.fetchone()
 
 
+async def get_bonus_balance(tg_id):
+    """Единый источник бонусного баланса для всех экранов — users.balance."""
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(balance, 0) FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+        return int(row[0] or 0) if row else 0
+
+
 async def activate_subscription(tg_id, days):
     now = datetime.now(timezone.utc)
 
@@ -1823,7 +1834,7 @@ async def daily_bonus_open(callback: CallbackQuery):
         await save_user(callback.from_user)
         user = await get_user(callback.from_user.id)
     available, streak, reward = await daily_bonus_status(callback.from_user.id)
-    balance = int(user["balance"] or 0)
+    balance = await get_bonus_balance(callback.from_user.id)
     if available:
         status = f"🎁 Сегодня доступно: <b>+{reward} ₽</b>\n🔥 День серии: <b>{streak}/7</b>"
         claim_rows = [[InlineKeyboardButton(text=f"🎁 Забрать +{reward} ₽", callback_data="daily_bonus_claim")]]
@@ -1998,7 +2009,7 @@ async def gift_buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
     user = await get_user(callback.from_user.id)
-    balance = int(user["balance"] or 0) if user else 0
+    balance = await get_bonus_balance(callback.from_user.id)
     await callback.message.edit_text(
         " <b>ОФОРМЛЕНИЕ ПОДАРКА KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
@@ -2457,7 +2468,7 @@ async def buy(callback: CallbackQuery):
         return
 
     user = await get_user(callback.from_user.id)
-    balance = int(user["balance"] or 0) if user else 0
+    balance = await get_bonus_balance(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{key}")],
         [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")],
@@ -2577,21 +2588,6 @@ async def bonus_buy(callback: CallbackQuery):
         cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (callback.from_user.id,))
         row = await cursor.fetchone()
         balance = int(row[0] or 0) if row else 0
-
-        # Reconcile a stale users.balance value against the bonus ledger.
-        # This protects purchases when the displayed balance and stored balance drift apart.
-        cursor = await db.execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM bonus_transactions WHERE tg_id = ?",
-            (callback.from_user.id,)
-        )
-        ledger_row = await cursor.fetchone()
-        ledger_balance = int(ledger_row[0] or 0) if ledger_row else 0
-        if ledger_balance > balance:
-            balance = ledger_balance
-            await db.execute(
-                "UPDATE users SET balance = ? WHERE tg_id = ?",
-                (balance, callback.from_user.id)
-            )
 
         if balance >= tariff["price"]:
             cursor = await db.execute(
@@ -3254,7 +3250,7 @@ async def wheel_open(callback: CallbackQuery):
     if not user:
         await save_user(callback.from_user)
         user = await get_user(callback.from_user.id)
-    balance = int(user["balance"] or 0)
+    balance = await get_bonus_balance(callback.from_user.id)
     free_available = await wheel_free_available(callback.from_user.id)
     free_text = "доступно сейчас" if free_available else "будет доступно через 24 часа после прошлого бесплатного вращения"
     await callback.message.edit_text(
@@ -3415,6 +3411,9 @@ async def wheel_history(callback: CallbackQuery):
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
 async def profile(event):
+    if isinstance(event, CallbackQuery):
+        # Убираем индикатор ожидания сразу: мониторинг VPN может отвечать медленно.
+        await event.answer("Обновляю профиль…")
     user = await get_user(event.from_user.id)
     if not user:
         await save_user(event.from_user)
@@ -3441,7 +3440,10 @@ async def profile(event):
         f"🟢 Активна до {format_date(subscription)}"
         if active else "🔴 Не активна"
     )
-    bonus_balance = int(user["balance"] or 0)
+    # Обновляем баланс после сетевого мониторинга: пользователь мог получить
+    # кэшбэк/бонус или потратить средства, пока профиль загружал статистику.
+    user = await get_user(event.from_user.id) or user
+    bonus_balance = await get_bonus_balance(event.from_user.id)
 
     # Lifetime spend combines successful Telegram payments (stored in kopecks)
     # and manually confirmed orders (stored in rubles).
@@ -3570,7 +3572,6 @@ async def profile(event):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
-        await event.answer()
 
 
 @dp.callback_query(F.data == "payment_history")
@@ -3634,8 +3635,7 @@ async def bonus_history(callback: CallbackQuery):
         )
         rows = await cursor.fetchall()
 
-    user = await get_user(callback.from_user.id)
-    balance = int(user["balance"] or 0) if user else 0
+    balance = await get_bonus_balance(callback.from_user.id)
     lines = [
         "💰 <b>ИСТОРИЯ БОНУСНОГО БАЛАНСА</b>",
         " ━━━━━━━━━━━━━ ",
@@ -5119,7 +5119,7 @@ async def miniapp_api_overview(request):
             "trial_used": bool(user["trial_used"]),
             "vpn_disabled": bool(user["vpn_disabled"] or 0)
         },
-        "balance": int(user["balance"] or 0),
+        "balance": await get_bonus_balance(tg_id),
         "rank": {
             "name": rank_name,
             "lifetime_spend": round(lifetime_spend, 2),
