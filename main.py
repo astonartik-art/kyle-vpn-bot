@@ -43,20 +43,20 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 100, "days": 30},
-    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 187, "days": 60},
-    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 270, "days": 90},
-    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 335, "days": 120},
-    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 402, "days": 150},
-    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 470, "days": 180},
-    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 536, "days": 210},
-    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 603, "days": 240},
-    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 637, "days": 270},
-    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 704, "days": 300},
-    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 800, "days": 365},
-    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 939, "days": 450},
-    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 1073, "days": 540},
-    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 1340, "days": 720},
+    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 59, "days": 30},
+    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 167, "days": 60},
+    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 239, "days": 90},
+    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 299, "days": 120},
+    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 359, "days": 150},
+    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 419, "days": 180},
+    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 479, "days": 210},
+    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 539, "days": 240},
+    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 569, "days": 270},
+    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 629, "days": 300},
+    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 719, "days": 365},
+    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 839, "days": 450},
+    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 959, "days": 540},
+    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 1199, "days": 720},
 }
 
 
@@ -185,7 +185,7 @@ def shop_menu():
         label = short_names.get(name, name[:5].upper())
         tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"{label} · {key}м · {tariff_button_price(tariff)}",
+                text=f"{label} · {key}м · {tariff['price']}₽/{tariff['stars']}⭐",
                 callback_data=f"buy_{key}"
             )
         )
@@ -2459,6 +2459,7 @@ async def buy(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
     balance = int(user["balance"] or 0) if user else 0
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{key}")],
         [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")],
         [InlineKeyboardButton(text="💳 Оплатить переводом", callback_data=f"regular_buy_{key}")],
         [InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
@@ -2475,6 +2476,45 @@ async def buy(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("stars_buy_"))
+async def stars_buy(callback: CallbackQuery):
+    key = callback.data.replace("stars_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    payload = f"kyle_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status) "
+            "VALUES (?, ?, ?, ?, 'XTR', 'pending')",
+            (payload, callback.from_user.id, key, tariff["stars"])
+        )
+        await db.commit()
+
+    try:
+        await bot.send_invoice(
+            chat_id=callback.from_user.id,
+            title=f"KYLE VPN — {tariff['name']}",
+            description=f"Подписка KYLE VPN на {tariff['days']} дней.",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])]
+        )
+        await callback.answer("Счёт в Telegram Stars отправлен.")
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE payments SET status = 'failed' WHERE payload = ? AND status = 'pending'",
+                (payload,)
+            )
+            await db.commit()
+        print(f"Telegram Stars invoice failed for {callback.from_user.id}: {str(exc)[:180]}")
+        await callback.answer("Не удалось создать счёт. Попробуй ещё раз.", show_alert=True)
 
 
 @dp.callback_query(F.data.startswith("regular_buy_"))
@@ -3008,7 +3048,8 @@ async def process_pre_checkout(query: PreCheckoutQuery):
         payment is not None
         and payment[0] == query.from_user.id
         and payment[1] == query.total_amount
-        and payment[2] == query.currency == "RUB"
+        and payment[2] == query.currency
+        and query.currency in ("RUB", "XTR")
         and payment[3] == "pending"
     )
 
@@ -3043,9 +3084,9 @@ async def successful_payment(message: Message):
         if (
             not payment
             or payment["tg_id"] != message.from_user.id
-            or payment["currency"] != "RUB"
+            or payment["currency"] not in ("RUB", "XTR")
             or payment["amount"] != payment_info.total_amount
-            or payment_info.currency != "RUB"
+            or payment_info.currency != payment["currency"]
         ):
             await db.rollback()
             await message.answer(
@@ -3101,8 +3142,12 @@ async def successful_payment(message: Message):
         referral_purchase_reward = await award_referral_purchase_bonus(
             db, message.from_user.id
         )
+        cashback_purchase_amount = (
+            payment["amount"] if payment["currency"] == "RUB"
+            else tariff["price"] * 100
+        )
         cashback_reward = await award_cashback(
-            db, message.from_user.id, payment["amount"], "telegram_payment", payload
+            db, message.from_user.id, cashback_purchase_amount, "telegram_payment", payload
         )
         await db.commit()
 
@@ -3121,7 +3166,8 @@ async def successful_payment(message: Message):
         " <b>ПОКУПКА ПРОШЛА УСПЕШНО!</b>\n"
         "Спасибо, что выбираешь KYLE VPN. С наступающими праздниками! ✨\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
-        f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>\n"
+        f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>" if payment_info.currency == "RUB"
+        else f"Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
         reply_markup=main_menu_with_happ(vpn_link) if vpn_link else main_menu(),
