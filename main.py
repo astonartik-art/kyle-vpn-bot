@@ -1260,14 +1260,15 @@ async def show_referral(event):
 async def gifts_bonus(callback: CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎟 Получить пробный доступ", callback_data="trial")],
+        [InlineKeyboardButton(text="🎡 Колесо фортуны", callback_data="wheel")],
         [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
         [InlineKeyboardButton(text="📦 Мои подарки", callback_data="my_gifts")],
         [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
-        "🎁 <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "Здесь собраны пробный доступ и все возможности подарочных подписок.\\n\\n"
+        "🎁 <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Пробный доступ, подарочные подписки и бонусы — всё в одном месте.\n\n"
         "Выбери нужный раздел:",
         reply_markup=keyboard,
         parse_mode="HTML"
