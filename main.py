@@ -3193,9 +3193,10 @@ async def cancel_manual_order(callback: CallbackQuery):
         " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         "Перевод по этому заказу больше не ожидается. Если захочешь купить VPN, выбери тариф заново.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="⬅️ Назад", callback_data="shop")
-        ]]),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⬅️ Назад", callback_data="shop")],
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+        ]),
         parse_mode="HTML"
     )
     await callback.answer("Заказ отменён.")
