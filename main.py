@@ -556,9 +556,8 @@ async def start(message: Message):
     )
 
     welcome = (
-        "<pre>╭━━ K Y L E   V P N ━━╮\n"
-        "│ PREMIUM VPN SERVICE │\n"
-        "╰━━━━━━━━━━━━━━━━━━━━━╯</pre>\n\n"
+        "<pre>━━ KYLE VPN ━━\n"
+        " PREMIUM SERVICE</pre>\n\n"
         "Твой личный центр управления VPN.\n"
         "Подписка, подключения и бонусы — в одном месте.\n\n"
         "┌ 🎁 <b>24 часа</b> пробного доступа\n"
