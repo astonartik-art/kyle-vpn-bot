@@ -436,7 +436,7 @@ async def notify_cashback(tg_id, cashback_amount, balance):
     try:
         await bot.send_message(
             tg_id,
-            "💸 <b>ТЕБЕ НАЧИСЛЕН КЭШБЭК KYLE VPN!</\n"
+            "💸 <b>ТЕБЕ НАЧИСЛЕН КЭШБЭК KYLE VPN!</b>\\n"
             f"🎁 Возвращено на бонусный баланс: <b>+{cashback_amount} ₽</b>\n"
             f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
             "Используй бонусы при следующей покупке подписки!",
