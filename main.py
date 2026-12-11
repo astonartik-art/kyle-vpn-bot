@@ -1108,8 +1108,8 @@ async def admin_recover_referral_reward(message: Message):
     parts = (message.text or "").split()
     if len(parts) != 2:
         await message.answer(
-            "🎁 <b>Восстановление реферальной награды</b>\\n\\n"
-            "Использование: <code>/referral_reward TELEGRAM_ID_ДРУГА</code>\\n"
+            "🎁 <b>Восстановление реферальной награды</b>\n\n"
+            "Использование: <code>/referral_reward TELEGRAM_ID_ДРУГА</code>\n"
             "Команда проверит подтверждённую денежную покупку и начислит пригласившему "
             "+20 ₽, только если награда ещё не выдавалась.",
             parse_mode="HTML"
@@ -1224,18 +1224,18 @@ async def admin_recover_referral_reward(message: Message):
         return
 
     await message.answer(
-        "✅ <b>Реферальная награда восстановлена!</b>\\n"
-        f"👤 Пригласивший: <code>{referrer_id}</code>\\n"
-        f"👥 Покупатель: <code>{invitee_id}</code>\\n"
-        "➕ Начислено: <b>+20 ₽</b>\\n"
+        "✅ <b>Реферальная награда восстановлена!</b>\n"
+        f"👤 Пригласивший: <code>{referrer_id}</code>\n"
+        f"👥 Покупатель: <code>{invitee_id}</code>\n"
+        "➕ Начислено: <b>+20 ₽</b>\n"
         f"💰 Новый баланс: <b>{new_balance} ₽</b>",
         parse_mode="HTML"
     )
     try:
         await bot.send_message(
             referrer_id,
-            "💸 <b>Тебе восстановлена награда за первую покупку друга!</b>\\n"
-            "🎉 Начислено: <b>+20 ₽</b>\\n"
+            "💸 <b>Тебе восстановлена награда за первую покупку друга!</b>\n"
+            "🎉 Начислено: <b>+20 ₽</b>\n"
             f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>",
             parse_mode="HTML"
         )
