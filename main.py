@@ -2133,15 +2133,15 @@ async def gifts_bonus(callback: CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
-            InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
-        ],
-        [
-            InlineKeyboardButton(text="🛍 Мои подарки", callback_data="my_gifts"),
             InlineKeyboardButton(text="💎 Ежедневный бонус", callback_data="daily_bonus")
         ],
         [
-            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
+            InlineKeyboardButton(text="🛍 Мои подарки", callback_data="my_gifts"),
             InlineKeyboardButton(text="🎟️ Промокод", callback_data="promo_info")
+        ],
+        [
+            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
+            InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
         ],
         [
             InlineKeyboardButton(text="🫱🏻‍🫲🏼 Пригласить", callback_data="referral"),
