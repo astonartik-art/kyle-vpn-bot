@@ -91,6 +91,10 @@ def main_menu():
             InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
             InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
         ],
+        [
+            InlineKeyboardButton(text="▶️ Start", callback_data="start_button"),
+            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
+        ],
     ]
     if WEBAPP_URL:
         rows.insert(0, [
