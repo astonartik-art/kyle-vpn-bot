@@ -1922,6 +1922,24 @@ async def revoke_promo_days(message: Message):
 @dp.message(Command("shop"))
 @dp.callback_query(F.data == "shop")
 async def shop(event):
+    user_id = event.from_user.id
+    block_reason = await get_subscription_renewal_block_reason(user_id)
+    if block_reason:
+        if isinstance(event, Message):
+            await event.answer(
+                block_reason,
+                reply_markup=renewal_prompt_keyboard(),
+                parse_mode="HTML"
+            )
+        else:
+            await event.message.edit_text(
+                block_reason,
+                reply_markup=renewal_prompt_keyboard(),
+                parse_mode="HTML"
+            )
+            await event.answer()
+        return
+
     text = (
         " <b>ТАРИФЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
