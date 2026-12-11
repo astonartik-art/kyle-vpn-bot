@@ -2456,7 +2456,7 @@ def wheel_menu_keyboard(free_available):
     free_text = "🎡 Бесплатно" if free_available else "⏳ Бесплатно позже"
     rows = [
         [
-            InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel"),
+            InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel_free_wait"),
             InlineKeyboardButton(text="💰 За 10 ₽", callback_data="wheel_spin_paid")
         ],
         [InlineKeyboardButton(text="📜 История", callback_data="wheel_history")],
@@ -2603,6 +2603,38 @@ async def wheel_spin(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer("Готово!")
+
+
+@dp.callback_query(F.data == "wheel_free_wait")
+async def wheel_free_wait(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+
+    if not row:
+        await callback.answer("Бесплатное вращение доступно. Открой колесо заново.", show_alert=True)
+        return
+
+    try:
+        last_spin = datetime.fromisoformat(row[0])
+        if last_spin.tzinfo is None:
+            last_spin = last_spin.replace(tzinfo=timezone.utc)
+        remaining = timedelta(hours=24) - (datetime.now(timezone.utc) - last_spin)
+    except (TypeError, ValueError):
+        await callback.answer("Не удалось проверить время. Попробуй открыть колесо заново.", show_alert=True)
+        return
+
+    if remaining.total_seconds() <= 0:
+        await callback.answer("Бесплатное вращение уже доступно! Открой колесо заново.", show_alert=True)
+        return
+
+    total_minutes = max(1, int((remaining.total_seconds() + 59) // 60))
+    hours, minutes = divmod(total_minutes, 60)
+    wait_text = f"{hours} ч. {minutes} мин." if hours else f"{minutes} мин."
+    await callback.answer(f"⏳ Бесплатное вращение будет доступно через {wait_text}.", show_alert=True)
 
 
 @dp.callback_query(F.data == "wheel_history")
