@@ -4039,14 +4039,14 @@ async def profile(event):
         f"Пробный период: <b>{'Уже использован' if user['trial_used'] else 'Можно активировать'}</b>\n"
         f"Друзей приглашено: <b>{await referral_count(event.from_user.id)}</b>"
     )
-    keyboard = navigation_menu(extra_rows=[
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
             InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
         [
             InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
         ]
     ])
     if isinstance(event, Message):
