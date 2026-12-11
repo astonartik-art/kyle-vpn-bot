@@ -2566,7 +2566,7 @@ async def bonus_buy(callback: CallbackQuery):
     key = callback.data.replace("bonus_buy_", "")
     tariff = TARIFFS.get(key)
     if not tariff:
-        await callback.answer("Тариф не найден.", show_alert=True)
+        await callback.message.answer("Тариф не найден.")
         return
 
     await save_user(callback.from_user)
