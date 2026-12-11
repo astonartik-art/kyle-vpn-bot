@@ -141,11 +141,25 @@ def tariff_checkout_price_html(tariff):
 
 def tariff_button_price(tariff):
     price = str(tariff['price']) + '₽'
+    stickers = {
+        279: ' 🎯',
+        499: ' 🚀',
+        599: ' ⭐',
+        699: ' 👑',
+        799: ' 💠',
+        899: ' ⚡',
+        949: ' 🏆',
+        1049: ' 💫',
+        1199: ' 💎',
+        1399: ' 🥇',
+        1599: ' 🌟',
+        1999: ' ♾️',
+    }
     if tariff['price'] == 99:
         return price + ' 🏷️'
     if tariff['price'] == 399:
         return price + ' 🔥'
-    return price
+    return price + stickers.get(tariff['price'], '')
 
 def shop_menu():
     short_names = {
