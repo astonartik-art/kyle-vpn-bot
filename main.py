@@ -3484,6 +3484,9 @@ async def admin_reject_manual_order(callback: CallbackQuery):
             "Мы не смогли подтвердить оплату. VPN-доступ не активирован. "
             "Если ты уже перевёл деньги или считаешь, что произошла ошибка, "
             "напиши в поддержку: @denisabi.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+            ]]),
             parse_mode="HTML"
         )
     except Exception as exc:
@@ -3495,6 +3498,9 @@ async def admin_reject_manual_order(callback: CallbackQuery):
         f"Заявка: <code>#{order_id}</code>\n"
         f"Пользователь: <code>{order['tg_id']}</code>\n"
         "Статус заявки изменён на «Отклонена». VPN-доступ не выдавался.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ]]),
         parse_mode="HTML"
     )
     await callback.answer("Заявка отклонена.")
