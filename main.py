@@ -670,6 +670,12 @@ def renewal_prompt_keyboard():
         [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="shop")]
     ])
 
+def gift_renewal_prompt_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Да, продолжить покупку подарка", callback_data="gift_renewal_force_yes")],
+        [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="gifts_bonus")]
+    ])
+
 
 async def has_renewal_authorization(tg_id, subscription_until):
     if not subscription_until:
@@ -707,6 +713,15 @@ async def get_subscription_renewal_block_reason(tg_id):
     if await has_renewal_authorization(tg_id, subscription_until):
         return None
     return subscription_renewal_block_reason(subscription_until)
+
+
+@dp.callback_query(F.data == "gift_renewal_force_yes")
+async def gift_renewal_force_yes(callback: CallbackQuery):
+    if not await grant_renewal_authorization(callback.from_user.id):
+        await callback.answer("Активная подписка не найдена.", show_alert=True)
+        return
+    await callback.answer("Досрочная покупка подарка разрешена.")
+    await gift_shop(callback)
 
 
 @dp.callback_query(F.data == "renewal_force_yes")
@@ -2232,6 +2247,15 @@ async def gift_buy(callback: CallbackQuery):
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
         return
+    block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=gift_renewal_prompt_keyboard(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
     user = await get_user(callback.from_user.id)
     balance = await get_bonus_balance(callback.from_user.id)
     await callback.message.edit_text(
@@ -2257,6 +2281,15 @@ async def gift_bonus_buy(callback: CallbackQuery):
     tariff = TARIFFS.get(key)
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=gift_renewal_prompt_keyboard(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
         return
     await save_user(callback.from_user)
     code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
@@ -2316,6 +2349,15 @@ async def gift_regular_buy(callback: CallbackQuery):
     tariff = TARIFFS.get(key)
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=gift_renewal_prompt_keyboard(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
         return
     await save_user(callback.from_user)
     code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
