@@ -65,10 +65,8 @@ def main_menu():
     rows = [
         [
             InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop"),
-            InlineKeyboardButton(text="🎁 Пробный доступ", callback_data="trial")
+            InlineKeyboardButton(text="🎁 Подарки и бонусы", callback_data="gifts_bonus")
         ],
-        [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
-        [InlineKeyboardButton(text="🎁 Мои подарки", callback_data="my_gifts")],
         [
             InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
@@ -1257,6 +1255,25 @@ async def show_referral(event):
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
+
+@dp.callback_query(F.data == "gifts_bonus")
+async def gifts_bonus(callback: CallbackQuery):
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🎟 Получить пробный доступ", callback_data="trial")],
+        [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
+        [InlineKeyboardButton(text="📦 Мои подарки", callback_data="my_gifts")],
+        [InlineKeyboardButton(text="⬅️ Главное меню", callback_data="home")]
+    ])
+    await callback.message.edit_text(
+        "🎁 <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Здесь собраны пробный доступ и все возможности подарочных подписок.\\n\\n"
+        "Выбери нужный раздел:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 
 @dp.callback_query(F.data == "trial")
 async def trial(callback: CallbackQuery):
