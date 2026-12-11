@@ -2583,27 +2583,56 @@ async def bonus_buy(callback: CallbackQuery):
     await save_user(callback.from_user)
     order_id = None
     balance = 0
+    resumed_order = False
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("BEGIN IMMEDIATE")
-        cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (callback.from_user.id,))
-        row = await cursor.fetchone()
-        balance = int(row[0] or 0) if row else 0
 
-        if balance >= tariff["price"]:
+        # Если предыдущая попытка оборвалась после списания, продолжаем её
+        # без повторного списания и без требования иметь остаток на балансе.
+        cursor = await db.execute(
+            "SELECT id, tariff_key, amount FROM bonus_orders "
+            "WHERE tg_id = ? AND status = 'processing' ORDER BY id DESC LIMIT 1",
+            (callback.from_user.id,)
+        )
+        pending_order = await cursor.fetchone()
+        if pending_order:
+            order_id = int(pending_order[0])
+            pending_key = pending_order[1]
+            pending_tariff = TARIFFS.get(pending_key)
+            if not pending_tariff:
+                await db.rollback()
+                await callback.message.answer(
+                    f"Найден незавершённый заказ #{order_id}, но его тариф больше недоступен. "
+                    "Напиши в поддержку — средства не списывай повторно."
+                )
+                return
+            key = pending_key
+            tariff = pending_tariff
+            resumed_order = True
+        else:
             cursor = await db.execute(
-                "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
-                (tariff["price"], callback.from_user.id, tariff["price"])
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (callback.from_user.id,)
             )
-            if cursor.rowcount == 1:
+            row = await cursor.fetchone()
+            balance = int(row[0] or 0) if row else 0
+
+            if balance >= tariff["price"]:
                 cursor = await db.execute(
-                    "INSERT INTO bonus_orders (tg_id, tariff_key, amount, status) VALUES (?, ?, ?, 'processing')",
-                    (callback.from_user.id, key, tariff["price"])
+                    "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
+                    (tariff["price"], callback.from_user.id, tariff["price"])
                 )
-                order_id = cursor.lastrowid
-                await db.execute(
-                    "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
-                    (callback.from_user.id, -tariff["price"], f"Покупка тарифа {tariff['name']} · заказ #{order_id}")
-                )
+                if cursor.rowcount == 1:
+                    cursor = await db.execute(
+                        "INSERT INTO bonus_orders (tg_id, tariff_key, amount, status) VALUES (?, ?, ?, 'processing')",
+                        (callback.from_user.id, key, tariff["price"])
+                    )
+                    order_id = cursor.lastrowid
+                    await db.execute(
+                        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                        (callback.from_user.id, -tariff["price"], f"Покупка тарифа {tariff['name']} · заказ #{order_id}")
+                    )
+
         if order_id:
             await db.commit()
         else:
@@ -2672,6 +2701,7 @@ async def bonus_buy(callback: CallbackQuery):
     updated_user = await get_user(callback.from_user.id)
     new_balance = int(updated_user["balance"] or 0) if updated_user else 0
     await callback.message.edit_text(
+        ("🔄 <b>НЕЗАВЕРШЁННЫЙ ЗАКАЗ ВОССТАНОВЛЕН</b>\n" if resumed_order else "") +
         "🎉 <b>ПОКУПКА ЗА БОНУСЫ УСПЕШНА!</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
