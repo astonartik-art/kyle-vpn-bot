@@ -136,7 +136,7 @@ def tariff_checkout_price_html(tariff):
     if tariff['price'] == 99:
         return '<s>149 ₽</s> <b>99 ₽</b>'
     if tariff['price'] == 399:
-        return '<s>599 ₽</s> <b>399 ₽</b> 🔥 <b>ГОРЯЧАЯ ПРОДАЖА</b>'
+        return '<s>599 ₽</s> <b>399 ₽</b>'
     return tariff_price_html(tariff)
 
 def tariff_button_price(tariff):
