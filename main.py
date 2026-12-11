@@ -3136,8 +3136,8 @@ async def regular_buy(callback: CallbackQuery):
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/denisabi"),
-            InlineKeyboardButton(text="✅ Оплатил", callback_data=f"order_report_{order_id}")
+            InlineKeyboardButton(text="✅ Оплатил", callback_data=f"order_report_{order_id}"),
+            InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/denisabi")
         ],
         [
             InlineKeyboardButton(text="❌ Отмена", callback_data=f"order_cancel_{order_id}"),
