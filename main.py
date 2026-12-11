@@ -1169,6 +1169,87 @@ async def admin_add_bonus(message: Message):
     )
 
 
+@dp.message(Command("bonus_audit"))
+async def admin_bonus_audit(message: Message):
+    """Диагностика расхождения баланса и незавершённых покупок; ничего не изменяет."""
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: <code>/bonus_audit TELEGRAM_ID</code>\n"
+            "Команда покажет баланс, сумму операций и незавершённые заказы.",
+            parse_mode="HTML"
+        )
+        return
+    try:
+        target_id = int(parts[1])
+        if target_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("❌ Укажи корректный Telegram ID.")
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(balance, 0) FROM users WHERE tg_id = ?",
+            (target_id,)
+        )
+        user_row = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM bonus_transactions WHERE tg_id = ?",
+            (target_id,)
+        )
+        ledger_row = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT id, tariff_key, amount, status, created_at FROM bonus_orders "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 8",
+            (target_id,)
+        )
+        orders = await cursor.fetchall()
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 8",
+            (target_id,)
+        )
+        transactions = await cursor.fetchall()
+
+    if not user_row:
+        await message.answer("❌ Пользователь не найден.")
+        return
+    balance = int(user_row[0] or 0)
+    ledger_total = int(ledger_row[0] or 0) if ledger_row else 0
+    lines = [
+        "🔎 <b>ПРОВЕРКА БОНУСНОГО БАЛАНСА</b>",
+        f"👤 ID: <code>{target_id}</code>",
+        f"💰 Баланс users: <b>{balance} ₽</b>",
+        f"📚 Сумма истории: <b>{ledger_total} ₽</b>",
+        f"🧾 Операций: <b>{int(ledger_row[1] or 0) if ledger_row else 0}</b>",
+        f"⚖️ Разница: <b>{balance - ledger_total} ₽</b>",
+        "",
+        "<b>Последние заказы:</b>"
+    ]
+    if orders:
+        for order_id, tariff_key, amount, status, created_at in orders:
+            lines.append(
+                f"#{order_id} · {escape(str(tariff_key))} · {amount} ₽ · "
+                f"<b>{escape(str(status))}</b> · {escape(str(created_at))}"
+            )
+    else:
+        lines.append("Заказов нет.")
+    lines.append("\n<b>Последние операции:</b>")
+    if transactions:
+        for amount, reason, created_at in transactions:
+            sign = "+" if int(amount or 0) > 0 else ""
+            lines.append(
+                f"{sign}{int(amount or 0)} ₽ · {escape(str(reason))} · {escape(str(created_at))}"
+            )
+    else:
+        lines.append("Операций нет.")
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
 @dp.message(Command("bonus_give"))
 async def admin_give_bonus(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
