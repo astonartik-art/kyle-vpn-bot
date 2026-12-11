@@ -2181,22 +2181,44 @@ async def trial(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "gift_shop")
 async def gift_shop(callback: CallbackQuery):
-    rows = []
-    items = list(TARIFFS.items())
-    for index in range(0, len(items), 2):
-        rows.append([
+    short_names = {
+        "STANDARD": "STD",
+        "COMFORT": "COMF",
+        "OPTIMUM": "OPT",
+        "PLUS": "PLUS",
+        "ADVANCED": "ADV",
+        "PREMIUM": "PREM",
+        "EXPERT": "EXP",
+        "PRO": "PRO",
+        "VIP": "VIP",
+        "MAX": "MAX",
+        "ULTRA": "ULTRA",
+        "LEGEND": "LEG",
+        "ELITE": "ELITE",
+        "INFINITY": "INF",
+    }
+    tariff_buttons = []
+    for key, tariff in TARIFFS.items():
+        name = tariff["name"].split(" · ")[0]
+        label = short_names.get(name, name[:5].upper())
+        tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"🎁 {tariff['name']} · {tariff_button_price(tariff)}",
+                text=f"{label} · {key}м · {tariff_button_price(tariff)}",
                 callback_data=f"gift_buy_{key}"
             )
-            for key, tariff in items[index:index + 2]
-        ])
+        )
+
+    rows = [
+        tariff_buttons[index:index + 2]
+        for index in range(0, len(tariff_buttons), 2)
+    ]
     rows.append([InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")])
+
     await callback.message.edit_text(
-        "🎁 <b>ПОДАРОЧНАЯ ПОДПИСКА KYLE VPN</b>\n"
+        "🎁 <b>ПОДАРОЧНЫЕ ТАРИФЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
-        "Подари близкому человеку немного цифровой свободы на Новый год.\n"
-        "Выбери срок — после оплаты получишь персональную ссылку для подарка.",
+        "Выбери срок подарочной подписки.\n"
+        "После оплаты получишь ссылку для отправки другу.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
         parse_mode="HTML"
     )
