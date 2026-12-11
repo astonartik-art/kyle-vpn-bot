@@ -697,11 +697,15 @@ async def information_menu(callback: CallbackQuery):
         "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "Выбери нужный раздел:",
-        reply_markup=navigation_menu(extra_rows=[
-            [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
-            [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
-            [InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
-        ]),
+        reply_markup=navigation_menu(
+            back_callback="help",
+            back_text="⬅️ Назад",
+            extra_rows=[
+                [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
+                [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
+                [InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
+            ]
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
