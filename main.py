@@ -124,14 +124,13 @@ def main_menu_text():
 
 def shop_menu():
     rows = []
-    items = list(TARIFFS.items())
-    for index in range(0, len(items), 2):
+    for key, tariff in TARIFFS.items():
+        months = "мес."
         rows.append([
             InlineKeyboardButton(
-                text=f" {tariff['name']} · {tariff['price']} ₽",
+                text=f"{tariff['name'].split(' · ')[0]} · {key} {months} · {tariff['price']} ₽",
                 callback_data=f"buy_{key}"
             )
-            for key, tariff in items[index:index + 2]
         ])
     rows.append([
         InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
