@@ -63,9 +63,7 @@ TARIFFS = {
 def persistent_bottom_keyboard():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")],
-            [KeyboardButton(text="✦ Тарифы"), KeyboardButton(text="🎁 Подарки")],
-            [KeyboardButton(text="◈ Профиль"), KeyboardButton(text="⌁ Подключение")]
+            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")]
         ],
         resize_keyboard=True,
         is_persistent=True
@@ -1140,7 +1138,10 @@ async def start(message: Message):
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-
+    await message.answer(
+        "Выбери нужный раздел:",
+        reply_markup=main_menu()
+    )
     
 
 @dp.callback_query(F.data == "start_button")
@@ -1154,7 +1155,10 @@ async def start_from_button(callback: CallbackQuery):
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-
+    await callback.message.answer(
+        "Выбери нужный раздел:",
+        reply_markup=main_menu()
+    )
 
 
 @dp.callback_query(F.data == "information")
@@ -1188,7 +1192,7 @@ async def home(callback: CallbackQuery):
     )
     await callback.message.edit_text(
         main_menu_text(),
-        reply_markup=None,
+        reply_markup=main_menu(),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -2013,7 +2017,6 @@ async def revoke_promo_days(message: Message):
 
 
 @dp.message(Command("shop"))
-@dp.message(F.text == "✦ Тарифы")
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     user_id = event.from_user.id
@@ -2107,10 +2110,9 @@ async def show_referral(event):
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
 
-@dp.message(F.text == "🎁 Подарки")
 @dp.callback_query(F.data == "gifts_bonus")
-async def gifts_bonus(event):
-    await clear_renewal_authorization(event.from_user.id)
+async def gifts_bonus(callback: CallbackQuery):
+    await clear_renewal_authorization(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
@@ -2125,17 +2127,15 @@ async def gifts_bonus(event):
         [InlineKeyboardButton(text="🫱🏻‍🫲🏼 Пригласить", callback_data="referral")],
         [InlineKeyboardButton(text="🏡 Главное меню", callback_data="home")]
     ])
-    text = (
+    await callback.message.edit_text(
         " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
-        "✨ Выбирай, чем порадуешь себя или друзей:"
+        "✨ Выбирай, чем порадуешь себя или друзей:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
     )
-    if isinstance(event, Message):
-        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
-    else:
-        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
-        await event.answer()
+    await callback.answer()
 
 
 DAILY_BONUS_REWARDS = (5, 7, 10, 12, 15, 20, 30)
@@ -4268,7 +4268,6 @@ async def wheel_history(callback: CallbackQuery):
 
 
 @dp.message(Command("profile"))
-@dp.message(F.text == "◈ Профиль")
 @dp.callback_query(F.data == "profile")
 async def profile(event):
     if isinstance(event, CallbackQuery):
@@ -4565,14 +4564,12 @@ async def referral_count(tg_id):
         )
         return (await cursor.fetchone())[0]
 
-@dp.message(F.text == "⌁ Подключение")
 @dp.callback_query(F.data == "connection")
-async def connection(event):
+async def connection(callback: CallbackQuery):
     # Сразу убираем индикатор ожидания Telegram, не дожидаясь ответа VPN-панели.
-    if isinstance(event, CallbackQuery):
-        await event.answer("Загружаю подключения…")
+    await callback.answer("Загружаю подключения…")
     try:
-        user = await get_user(event.from_user.id)
+        user = await get_user(callback.from_user.id)
         subscription = user["subscription_until"] if user else None
         active = False
         expiry = None
@@ -4589,7 +4586,7 @@ async def connection(event):
         vpn_link = None
         if active:
             vpn_link, vpn_error = await vpn_link_or_error(
-                event.from_user.id, expiry
+                callback.from_user.id, expiry
             )
             vpn_details = (
                 f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
@@ -4612,23 +4609,18 @@ async def connection(event):
                 "Выбери тариф или активируй пробный период."
             )
 
-        if isinstance(event, Message):
-            await event.answer(text, reply_markup=navigation_menu(), parse_mode="HTML")
-        else:
-            await event.message.edit_text(text, reply_markup=navigation_menu(), parse_mode="HTML")
+        await callback.message.edit_text(
+            text,
+            reply_markup=navigation_menu(),
+            parse_mode="HTML"
+        )
     except Exception as exc:
-        print(f"Connection menu failed for {event.from_user.id}: {str(exc)[:300]}")
+        print(f"Connection menu failed for {callback.from_user.id}: {str(exc)[:300]}")
         try:
-            if isinstance(event, Message):
-                await event.answer(
-                    "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
-                    reply_markup=navigation_menu()
-                )
-            else:
-                await event.message.answer(
-                    "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
-                    reply_markup=navigation_menu()
-                )
+            await callback.message.answer(
+                "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                reply_markup=navigation_menu()
+            )
         except Exception as send_exc:
             print(f"Connection fallback failed: {str(send_exc)[:200]}")
 
