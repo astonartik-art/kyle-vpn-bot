@@ -585,9 +585,8 @@ async def start_from_button(callback: CallbackQuery):
         print(f"Start message cleanup skipped: {str(exc)[:160]}")
     await register_user(callback.from_user)
     welcome = (
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>СВОБОДА. СКОРОСТЬ. ЗАЩИТА.</b>\n\n"
+        "<pre>━━ KYLE VPN ━━\n"
+        " PREMIUM SERVICE</pre>\n\n"
         "Твой личный центр управления VPN.\n"
         "Подписка, подключения и бонусы — в одном месте.\n\n"
         "┌ 🎁 <b>24 часа</b> пробного доступа\n"
@@ -604,8 +603,8 @@ async def start_from_button(callback: CallbackQuery):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
+        "<pre>━━ KYLE VPN ━━\n"
+        " PREMIUM SERVICE</pre>\n"
         "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
         "Управляй подпиской и подключениями.\n"
         "Все возможности сервиса — ниже  ↓",
