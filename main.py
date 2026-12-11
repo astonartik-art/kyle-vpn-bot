@@ -845,10 +845,10 @@ async def admin_orders(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_info")
 async def promo_info(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\n"
+        "🎟 <b>ПРАЗДНИЧНЫЕ ПРОМОКОДЫ KYLE VPN</b>\n"
         "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Промокоды дают дополнительные дни подписки.\n"
-        "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
+        "Промокоды дарят дополнительные дни подписки и приятные сюрпризы.\n"
+        "Следи за новогодними акциями KYLE VPN — впереди ещё больше подарков!\n\n"
         "Каждый код можно активировать один раз на аккаунт. "
         "У промокодов есть лимит активаций и срок действия.",
         reply_markup=navigation_menu(
@@ -865,7 +865,7 @@ async def promo_info(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_help")
 async def promo_help(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\n"
+        "🎁 <b>АКТИВАЦИЯ ПРАЗДНИЧНОГО ПРОМОКОДА</b>\n"
         "❄️ ━━━━━━━━━━━━━ ❄️\n"
         "Введи команду и свой код одним сообщением:\n"
         "<code>/promo KYLE2026</code>\n\n"
@@ -1273,10 +1273,10 @@ async def show_referral(event):
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
-        "👥 <b>ПРИГЛАШЕНИЕ ДРУЗЕЙ</b>\n"
+        "🎄 <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
         "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Делись своей ссылкой и получай бонусы!\n\n"
-        "🎁 <b>Награда:</b> +10 ₽ на бонусный баланс за каждого нового друга.\n"
+        "Делись праздничным настроением и получай приятные бонусы!\n\n"
+        "🎁 <b>Твоя награда:</b> +10 ₽ на бонусный баланс за каждого нового друга.\n"
         "🔒 Бонус начисляется один раз, только когда новый пользователь впервые запускает бота по твоей ссылке.\n"
         "💳 Накопленные рубли можно потратить на покупку VPN-тарифа.\n\n"
         f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
@@ -1307,7 +1307,7 @@ async def gifts_bonus(callback: CallbackQuery):
             InlineKeyboardButton(text="🎀 Мои подарки", callback_data="my_gifts")
         ],
         [InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info")],
-        [InlineKeyboardButton(text="👥 Пригласить", callback_data="referral")],
+        [InlineKeyboardButton(text="🤝 Пригласить", callback_data="referral")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
@@ -1350,7 +1350,7 @@ async def trial(callback: CallbackQuery):
     )
 
     await callback.message.edit_text(
-        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
+        "❄️ <b>ТВОЙ ПРАЗДНИЧНЫЙ ПРОБНИК АКТИВИРОВАН!</b>\n"
         "❄️ ━━━━━━━━━━━━━ ❄️\n"
         "⏱ Срок: <b>24 часа</b>\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
@@ -1360,7 +1360,7 @@ async def trial(callback: CallbackQuery):
             back_text="⬅️ Подарки и бонусы",
             extra_rows=[[
                 InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+                InlineKeyboardButton(text="🎄 Тарифы", callback_data="shop")
             ]]
         ),
         parse_mode="HTML"
@@ -2958,7 +2958,7 @@ async def connection(callback: CallbackQuery):
             if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
         )
         text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+            "🌐 <b>ТВОЁ ЗИМНЕЕ ПОДКЛЮЧЕНИЕ</b>\n"
             "❄️ ━━━━━━━━━━━━━ ❄️\n"
             "🟢 Подписка активна.\n"
             f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
@@ -2977,7 +2977,7 @@ async def connection(callback: CallbackQuery):
         text,
         reply_markup=navigation_menu(extra_rows=[[
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+            InlineKeyboardButton(text="❄️ Кабинет", callback_data="profile")
         ]]),
         parse_mode="HTML"
     )
