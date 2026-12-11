@@ -2033,6 +2033,20 @@ def find_support_answer(user_text):
     if candidates:
         candidates.sort(key=lambda item: item[0], reverse=True)
         return candidates[0][1]
+
+    # General help requests: ask what happened instead of showing the fallback.
+    help_requests = (
+        "помоги", "помогите", "помощь", "нужна помощь",
+        "подскажи", "подскажите", "выручай", "что делать",
+        "есть вопрос", "у меня вопрос", "help", "can you help",
+    )
+    if any(phrase in normalized for phrase in help_requests):
+        return (
+            "Конечно, помогу! 😊 Напиши, что именно случилось. "
+            "Например: не подключается VPN, пропал интернет, Happ выдаёт ошибку "
+            "или вопрос по подписке. Разберёмся пошагово."
+        )
+
     return None
 
 
