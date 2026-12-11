@@ -2471,7 +2471,7 @@ async def buy(callback: CallbackQuery):
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 Стоимость: {tariff_checkout_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
-        "Выбери способ оплаты. Для оплаты бонусами на балансе должна быть вся сумма.",
+        "Выбери способ оплаты. Для оплаты бонусами, на балансе должна быть вся сумма.",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
