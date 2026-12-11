@@ -2320,12 +2320,19 @@ async def gift_stars_buy(callback: CallbackQuery):
             payload=payload,
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])],
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
-            ]])
+            prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])]
         )
         await callback.answer("Счёт на подарок в Telegram Stars отправлен.")
+        try:
+            await bot.send_message(
+                chat_id=callback.from_user.id,
+                text="Если передумал оплачивать подарок, заказ можно отменить кнопкой ниже.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
+                ]])
+            )
+        except Exception as prompt_exc:
+            print(f"Gift Stars cancel prompt failed for {callback.from_user.id}: {str(prompt_exc)[:180]}")
     except Exception as exc:
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -2872,12 +2879,19 @@ async def stars_buy(callback: CallbackQuery):
             payload=payload,
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])],
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
-            ]])
+            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])]
         )
         await callback.answer("Счёт в Telegram Stars отправлен.")
+        try:
+            await bot.send_message(
+                chat_id=callback.from_user.id,
+                text="Если передумал оплачивать подписку, заказ можно отменить кнопкой ниже.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"stars_cancel_{cancel_token}")
+                ]])
+            )
+        except Exception as prompt_exc:
+            print(f"Stars cancel prompt failed for {callback.from_user.id}: {str(prompt_exc)[:180]}")
     except Exception as exc:
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
