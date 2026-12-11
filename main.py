@@ -25,7 +25,8 @@ from aiogram.types import (
     PreCheckoutQuery,
     WebAppInfo,
     ReplyKeyboardMarkup,
-    KeyboardButton
+    KeyboardButton,
+    ReplyKeyboardRemove
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -99,6 +100,23 @@ def main_menu():
             )
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def send_main_menu(chat_id, text):
+    # Remove any legacy reply keyboard without sending a separate placeholder.
+    # Then attach the regular inline menu to the same message.
+    sent = await bot.send_message(
+        chat_id,
+        text,
+        reply_markup=ReplyKeyboardRemove(),
+        parse_mode="HTML"
+    )
+    await bot.edit_message_reply_markup(
+        chat_id=chat_id,
+        message_id=sent.message_id,
+        reply_markup=main_menu()
+    )
+    return sent
 
 
 def main_menu_text():
@@ -1137,8 +1155,8 @@ async def start(message: Message):
                 "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
-                "Нажми кнопку ниже, чтобы забрать подарок и активировать доступ.",
-                reply_markup=persistent_bottom_keyboard(),
+                "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
+                reply_markup=ReplyKeyboardRemove(),
                 parse_mode="HTML"
             )
             return
@@ -1146,39 +1164,10 @@ async def start(message: Message):
     if message.text == "▶️ Start":
         # The persistent bottom keyboard is already installed; don't resend
         # the welcome message on every tap of the Start button.
-        await message.answer(
-            welcome,
-            reply_markup=main_menu(),
-            parse_mode="HTML"
-        )
+        await send_main_menu(message.chat.id, welcome)
         return
 
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute(
-            "SELECT bottom_keyboard_installed FROM users WHERE tg_id = ?",
-            (message.from_user.id,)
-        )
-        keyboard_row = await cursor.fetchone()
-
-        if not keyboard_row or not keyboard_row[0]:
-            # Install the persistent keyboard only once for a brand-new user.
-            # On later /start or bottom-Start taps, never send a placeholder message.
-            await message.answer(
-                "KYLE VPN",
-                reply_markup=persistent_bottom_keyboard(),
-                parse_mode="HTML"
-            )
-            await db.execute(
-                "UPDATE users SET bottom_keyboard_installed = 1 WHERE tg_id = ?",
-                (message.from_user.id,)
-            )
-            await db.commit()
-
-    await message.answer(
-        welcome,
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
+    await send_main_menu(message.chat.id, welcome)
 
 
 @dp.callback_query(F.data == "start_button")
@@ -1187,11 +1176,7 @@ async def start_from_button(callback: CallbackQuery):
     await cleanup_previous_bot_messages(callback.message.chat.id)
     await register_user(callback.from_user)
     welcome = main_menu_text()
-    await callback.message.answer(
-        welcome,
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
+    await send_main_menu(callback.message.chat.id, welcome)
 
 
 @dp.callback_query(F.data == "information")
