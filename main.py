@@ -1817,8 +1817,8 @@ async def constructor_screen(callback: CallbackQuery):
         "⏳ Срок: <b>3 месяца · 90 дней</b>\n"
         "📱 Устройства: <b>1 одновременное подключение</b>\n"
         "🔐 Лимит будет применён непосредственно на VPN-сервере.\n\n"
-        f"💳 Стоимость: <b>{tariff['price']} ₽</b> или <b>{tariff['stars']} ⭐</b>\\n"
-        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\\n\\n"
+        f"💳 Стоимость: <b>{tariff['price']} ₽</b> или <b>{tariff['stars']} ⭐</b>\n"
+        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{CONSTRUCTOR_TARIFF_KEY}")],
