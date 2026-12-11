@@ -4685,21 +4685,56 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "<b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
-        "Поможем разобраться с ботом, подключением и подпиской.\n\n"
-        "💬 Нажми кнопку ниже, чтобы связаться с нашей поддержкой.\n"
-        "📚 Информация о сервисе и правила доступны на сайте."
+        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        "Привет! 👋 Чем мы можем тебе помочь?\\n\\n"
+        "Выбери категорию обращения:"
     )
-    keyboard = navigation_menu(extra_rows=[
-        [InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")],
-        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="🔌 Подключение", callback_data="support_cat_connection"),
+            InlineKeyboardButton(text="💳 Оплата", callback_data="support_cat_payment")
+        ],
+        [
+            InlineKeyboardButton(text="📅 Подписка", callback_data="support_cat_subscription"),
+            InlineKeyboardButton(text="🎁 Подарки и бонусы", callback_data="support_cat_gifts")
+        ],
+        [InlineKeyboardButton(text="👨‍💻 Другой вопрос", callback_data="support_cat_other")],
+        [
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
+
+
+@dp.callback_query(F.data.startswith("support_cat_"))
+async def support_category_handler(callback: CallbackQuery):
+    categories = {
+        "support_cat_connection": ("🔌 <b>ПРОБЛЕМЫ С ПОДКЛЮЧЕНИЕМ</b>", "Расскажи оператору, на каком устройстве используешь VPN и что происходит при подключении."),
+        "support_cat_payment": ("💳 <b>ОПЛАТА И ПОКУПКИ</b>", "Укажи способ оплаты и номер заявки, если он есть. Не отправляй данные банковской карты."),
+        "support_cat_subscription": ("📅 <b>ВОПРОСЫ ПО ПОДПИСКЕ</b>", "Опиши, что случилось с подпиской. Если есть номер заказа, приложи его."),
+        "support_cat_gifts": ("🎁 <b>ПОДАРКИ И БОНУСЫ</b>", "Расскажи, что не получилось с подарком, бонусами или промокодом."),
+        "support_cat_other": ("👨‍💻 <b>ДРУГОЙ ВОПРОС</b>", "Кратко опиши свой вопрос оператору.")
+    }
+    title, prompt = categories.get(callback.data, categories["support_cat_other"])
+    text = (
+        f"{title}\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        f"{prompt}\\n\\n"
+        "Нажми кнопку ниже, чтобы написать в поддержку."
+    )
+    keyboard = navigation_menu(
+        back_callback="help",
+        back_text="⬅️ К категориям",
+        extra_rows=[[InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")]]
+    )
+    await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+    await callback.answer()
 
 
 @dp.message(Command("xuitest"))
