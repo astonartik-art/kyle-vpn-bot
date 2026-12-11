@@ -66,8 +66,6 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
         InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
     ])
-    rows.append(support_button_row())
-    rows.append(start_button_row())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
