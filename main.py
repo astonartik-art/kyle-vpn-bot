@@ -280,6 +280,26 @@ async def init_db():
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # Не выдаём новую награду за друзей, которые оплатили подписку до запуска реферальной программы 2.0.
+        await db.execute("""
+            INSERT OR IGNORE INTO referral_purchase_rewards
+                (invitee_tg_id, referrer_tg_id, amount)
+            SELECT u.tg_id, u.referred_by, 0
+            FROM users u
+            WHERE u.referred_by IS NOT NULL
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM payments p
+                      WHERE p.tg_id = u.tg_id AND p.status = 'paid'
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM manual_orders mo
+                      WHERE mo.tg_id = u.tg_id
+                        AND mo.status = 'paid'
+                        AND mo.order_type = 'subscription'
+                  )
+              )
+        """)
         await db.execute("""
             CREATE TABLE IF NOT EXISTS bonus_orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
