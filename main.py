@@ -1243,16 +1243,13 @@ async def show_referral(event):
         f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
         f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
-    keyboard = navigation_menu(
-        back_callback="gifts_bonus",
-        back_text="⬅️ Подарки и бонусы",
-        extra_rows=[[
-            InlineKeyboardButton(
-                text="📤 Поделиться приглашением",
-                url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
-            )
-        ]]
-    )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="📤 Поделиться",
+            url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
+        )],
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+    ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
