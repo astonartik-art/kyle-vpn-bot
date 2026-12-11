@@ -2436,10 +2436,14 @@ async def gift_buy(callback: CallbackQuery):
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"gift_stars_buy_{key}")],
-            [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")],
-            [InlineKeyboardButton(text="💳 Обычная оплата", callback_data=f"gift_regular_buy_{key}")],
-            [InlineKeyboardButton(text="⬅️ К выбору тарифа", callback_data="gift_shop")]
+            [
+                InlineKeyboardButton(text=f"⭐ Stars · {tariff['stars']}", callback_data=f"gift_stars_buy_{key}"),
+                InlineKeyboardButton(text=f"💰 Бонусы · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")
+            ],
+            [
+                InlineKeyboardButton(text="⬅️ Тарифы", callback_data="gift_shop"),
+                InlineKeyboardButton(text="💳 Оплата", callback_data=f"gift_regular_buy_{key}")
+            ]
         ]),
         parse_mode="HTML"
     )
