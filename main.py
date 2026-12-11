@@ -1134,11 +1134,16 @@ async def start(message: Message):
             return
 
     await message.answer(
-        welcome,
+        "👋 Добро пожаловать в KYLE VPN!",
         reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
     )
-    
+    await message.answer(
+        welcome,
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+
 
 @dp.callback_query(F.data == "start_button")
 async def start_from_button(callback: CallbackQuery):
@@ -1147,8 +1152,13 @@ async def start_from_button(callback: CallbackQuery):
     await register_user(callback.from_user)
     welcome = main_menu_text()
     await callback.message.answer(
-        welcome,
+        "👋 Добро пожаловать в KYLE VPN!",
         reply_markup=persistent_bottom_keyboard(),
+        parse_mode="HTML"
+    )
+    await callback.message.answer(
+        welcome,
+        reply_markup=main_menu(),
         parse_mode="HTML"
     )
 
