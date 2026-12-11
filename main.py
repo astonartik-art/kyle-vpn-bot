@@ -3186,7 +3186,7 @@ async def profile(event):
         digital_spend = int((await cursor.fetchone())[0] or 0) / 100
         cursor = await db.execute(
             "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
-            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL AND order_type = 'subscription'",
             (event.from_user.id,)
         )
         manual_spend = int((await cursor.fetchone())[0] or 0)
@@ -3223,8 +3223,8 @@ async def profile(event):
         )
 
     rank_text = (
-        f"🏅 Статус: <b>{rank_name}</b>\n"
-        f"💳 Покупок за всё время: <b>{lifetime_spend:.0f} ₽</b>\n"
+        f"<b>{rank_name}</b>\n"
+        f"Покупки за всё время: <b>{lifetime_spend:.0f} ₽</b>\n"
         f"{rank_progress}"
     )
     traffic_text = "\n📊 Трафик: пока нет данных"
@@ -3256,23 +3256,36 @@ async def profile(event):
     if int(user["vpn_disabled"] or 0):
         access_note = "\n🚫 VPN-доступ отключён администратором"
 
+    subscription_label = (
+        "🟢 <b>ДОСТУП АКТИВЕН</b>" if active
+        else "⚪ <b>НЕТ АКТИВНОЙ ПОДПИСКИ</b>"
+    )
+    connection_label = (
+        "🟢 В сети" if "🟢 Сейчас онлайн" in activity_text
+        else "⚪ Не в сети" if "⚪ Не в сети" in activity_text
+        else "⚪ Нет данных"
+    )
     text = (
-        "👤 <b>ЛИЧНЫЙ КАБИНЕТ</b>\n"
-        "<b>KYLE VPN</b> · PREMIUM MEMBER\n\n"
-        f"Привет, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
-        f"🪪 ID: <code>{event.from_user.id}</code>\n\n"
-        "🏆 <b>ТВОЙ УРОВЕНЬ</b>\n"
+        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
+        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
+        f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
+        f"<code>ID {event.from_user.id}</code>\n\n"
+        "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
         f"{rank_text}\n\n"
-        "📡 <b>ПОДПИСКА</b>\n"
-        f"{status}{days_left_text}\n\n"
-        "💎 <b>БОНУСНЫЙ БАЛАНС</b>\n"
+        "📡 <b>СТАТУС ПОДПИСКИ</b>\n"
+        f"{subscription_label}\n"
+        f"{'Действует до: <b>' + format_date(subscription) + '</b>' if active else 'Выбери тариф, чтобы открыть доступ.'}"
+        f"{days_left_text}\n\n"
+        "💎 <b>БОНУСНЫЙ СЧЁТ</b>\n"
         f"<b>{bonus_balance} ₽</b>"
-        f"{access_note}"
+        f"{access_note}\n\n"
+        "📊 <b>СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
+        f"Подключение: <b>{connection_label}</b>"
         f"{traffic_text}"
-        f"{activity_text}\n\n"
-        "🎁 <b>ПРИВИЛЕГИИ</b>\n"
-        f"Пробный период: <b>{'Использован' if user['trial_used'] else 'Доступен'}</b>\n"
-        f"👥 Приглашено друзей: <b>{await referral_count(event.from_user.id)}</b>"
+        f"{activity_text if 'Последняя активность' in activity_text else ''}\n\n"
+        "🎁 <b>ТВОИ ПРИВИЛЕГИИ</b>\n"
+        f"Пробный период: <b>{'Уже использован' if user['trial_used'] else 'Можно активировать'}</b>\n"
+        f"Друзей приглашено: <b>{await referral_count(event.from_user.id)}</b>"
     )
     keyboard = navigation_menu(extra_rows=[
         [
