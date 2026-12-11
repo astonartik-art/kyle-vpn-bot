@@ -2460,8 +2460,10 @@ def wheel_menu_keyboard(free_available):
         rows.append([InlineKeyboardButton(text="🎡 Бесплатная попытка использована", callback_data="wheel")])
     rows.append([InlineKeyboardButton(text="💰 Вращение за 10 ₽", callback_data="wheel_spin_paid")])
     rows.append([
-        InlineKeyboardButton(text="📜 История выигрышей", callback_data="wheel_history"),
-        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        InlineKeyboardButton(text="📜 История выигрышей", callback_data="wheel_history")
+    ])
+    rows.append([
+        InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
