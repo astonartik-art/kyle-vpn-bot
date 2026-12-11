@@ -23,7 +23,9 @@ from aiogram.types import (
     BotCommand,
     LabeledPrice,
     PreCheckoutQuery,
-    WebAppInfo
+    WebAppInfo,
+    ReplyKeyboardMarkup,
+    KeyboardButton
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
@@ -48,12 +50,14 @@ TARIFFS = {
 }
 
 
-def start_button_row():
-    return [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
-
-
-def support_button_row():
-    return [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")]
+def persistent_bottom_keyboard():
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")]
+        ],
+        resize_keyboard=True,
+        is_persistent=True
+    )
 
 
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
@@ -612,6 +616,7 @@ async def xui_get_inbound():
 
 
 @dp.message(CommandStart())
+@dp.message(F.text == "▶️ Start")
 async def start(message: Message):
     referrer_id = None
 
@@ -662,6 +667,10 @@ async def start(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+    await message.answer(
+        "Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
+    )
 
 
 @dp.callback_query(F.data == "start_button")
@@ -678,6 +687,10 @@ async def start_from_button(callback: CallbackQuery):
         welcome,
         reply_markup=main_menu(),
         parse_mode="HTML"
+    )
+    await callback.message.answer(
+        "Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
     )
 
 
@@ -2969,6 +2982,7 @@ async def connection(callback: CallbackQuery):
 
 
 @dp.message(Command("help"))
+@dp.message(F.text == "🆘 Поддержка")
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
