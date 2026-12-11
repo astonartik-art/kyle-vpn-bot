@@ -4044,7 +4044,6 @@ async def profile(event):
             InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
             InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
-        [InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")],
         [
             InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
