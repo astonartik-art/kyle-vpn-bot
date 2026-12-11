@@ -2136,13 +2136,17 @@ async def gifts_bonus(callback: CallbackQuery):
             InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
         ],
         [
-            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
-            InlineKeyboardButton(text="🛍 Мои подарки", callback_data="my_gifts")
+            InlineKeyboardButton(text="🛍 Мои подарки", callback_data="my_gifts"),
+            InlineKeyboardButton(text="💎 Ежедневный бонус", callback_data="daily_bonus")
         ],
-        [InlineKeyboardButton(text="💎 Ежедневный бонус", callback_data="daily_bonus")],
-        [InlineKeyboardButton(text="🎟️ Промокод", callback_data="promo_info")],
-        [InlineKeyboardButton(text="🫱🏻‍🫲🏼 Пригласить", callback_data="referral")],
-        [InlineKeyboardButton(text="🏡 Главное меню", callback_data="home")]
+        [
+            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
+            InlineKeyboardButton(text="🎟️ Промокод", callback_data="promo_info")
+        ],
+        [
+            InlineKeyboardButton(text="🫱🏻‍🫲🏼 Пригласить", callback_data="referral"),
+            InlineKeyboardButton(text="🏡 Главное меню", callback_data="home")
+        ]
     ])
     await callback.message.edit_text(
         " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
