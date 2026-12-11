@@ -2112,6 +2112,8 @@ async def show_referral(event):
             (event.from_user.id,)
         )
         referral_earned = int((await cursor.fetchone())[0] or 0)
+
+    me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
         " <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
