@@ -48,15 +48,17 @@ TARIFFS = {
 }
 
 
+def start_button_row():
+    return [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
+
+
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
     rows.append([
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
         InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
     ])
-    rows.append([
-        InlineKeyboardButton(text="▶️ Start", callback_data="start_button")
-    ])
+    rows.append(start_button_row())
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -72,16 +74,9 @@ def main_menu():
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
 
-        [
-            InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info"),
-            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
-        ],
-        [
-            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
-            InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")
-        ],
-        [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
-        [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
+        [InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")],
+        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")],
+        start_button_row()
     ]
     if WEBAPP_URL:
         rows.insert(0, [
@@ -683,6 +678,22 @@ async def start_from_button(callback: CallbackQuery):
     )
 
 
+@dp.callback_query(F.data == "information")
+async def information_menu(callback: CallbackQuery):
+    await callback.message.edit_text(
+        "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "Выбери нужный раздел:",
+        reply_markup=navigation_menu(extra_rows=[
+            [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
+            [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
+            [InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
@@ -823,9 +834,13 @@ async def promo_info(callback: CallbackQuery):
         "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
         "Каждый код можно активировать один раз на аккаунт. "
         "У промокодов есть лимит активаций и срок действия.",
-        reply_markup=navigation_menu(extra_rows=[
-            [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
-        ]),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы",
+            extra_rows=[
+                [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
+            ]
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -838,7 +853,10 @@ async def promo_help(callback: CallbackQuery):
         "Введи команду и свой код одним сообщением:\n"
         "<code>/promo KYLE2026</code>\n\n"
         "Если код действителен, бонусные дни автоматически добавятся к подписке.",
-        reply_markup=navigation_menu(),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы"
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -987,7 +1005,10 @@ async def redeem_promo(message: Message):
             f"📅 Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
             + result,
             parse_mode="HTML",
-            reply_markup=navigation_menu()
+            reply_markup=navigation_menu(
+                back_callback="gifts_bonus",
+                back_text="⬅️ Подарки и бонусы"
+            )
         )
     except Exception as exc:
         print(f"Promo redemption failed for {message.from_user.id}: {str(exc)[:200]}")
@@ -1267,6 +1288,7 @@ async def gifts_bonus(callback: CallbackQuery):
             InlineKeyboardButton(text="🎁 Подарить", callback_data="gift_shop"),
             InlineKeyboardButton(text="📦 Мои подарки", callback_data="my_gifts")
         ],
+        [InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info")],
         [InlineKeyboardButton(text="👥 Пригласить", callback_data="referral")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
