@@ -2098,8 +2098,20 @@ async def show_referral(event):
             (event.from_user.id,)
         )
         paid_referrals_count = (await cursor.fetchone())[0]
-
-    me = await bot.get_me()
+        cursor = await db.execute(
+            """
+            SELECT COALESCE(SUM(amount), 0)
+            FROM bonus_transactions
+            WHERE tg_id = ?
+              AND (
+                  reason = 'Приглашение нового пользователя'
+                  OR reason LIKE 'Первая покупка приглашённого пользователя %'
+                  OR reason LIKE 'Восстановление награды за первую покупку приглашённого %'
+              )
+            """,
+            (event.from_user.id,)
+        )
+        referral_earned = int((await cursor.fetchone())[0] or 0)
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
         " <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
@@ -2110,8 +2122,8 @@ async def show_referral(event):
         "• +20 ₽ — когда друг впервые оплачивает собственную подписку деньгами.\n"
         "🔒 Каждая награда начисляется только один раз. Покупки за бонусы и подарочные заказы не учитываются.\n"
         "💳 Бонусные рубли можно потратить на покупку VPN-тарифа.\n\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n"
-        f"💳 Из них впервые оплатили: <b>{paid_referrals_count}</b>\n\n"
+        f"👥 Друзья: <b>{referrals_count}</b> · Оплатили: <b>{paid_referrals_count}</b>\\n"
+        f"💰 Заработано: <b>{referral_earned} ₽</b>\\n\\n"
         f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
