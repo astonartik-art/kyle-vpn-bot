@@ -3361,69 +3361,6 @@ async def check_subscription_reminders():
             print(f"Invalid subscription date for {user_id}: {str(exc)[:120]}")
 
 
-async def vpn_health_monitor_loop():
-    """Check the VPN inbound periodically and notify admin only on status changes."""
-    previous_status = None
-    interval = 5 * 60
-
-    while True:
-        try:
-            inbound = await xui_get_inbound()
-            port = int(inbound.get("port") or 0)
-            if not port:
-                raise RuntimeError("У inbound не указан порт")
-
-            writer = None
-            try:
-                _, writer = await asyncio.wait_for(
-                    asyncio.open_connection(XUI_SERVER_ADDRESS, port),
-                    timeout=5
-                )
-            finally:
-                if writer is not None:
-                    writer.close()
-                    try:
-                        await writer.wait_closed()
-                    except Exception:
-                        pass
-
-            current_status = "online"
-            detail = (
-                f"Сервер доступен\n"
-                f"Адрес: <code>{escape(XUI_SERVER_ADDRESS)}</code>\n"
-                f"Порт: <code>{port}</code>"
-            )
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:
-            current_status = "offline"
-            detail = f"Причина: <code>{escape(str(exc)[:250])}</code>"
-            print(f"VPN health monitor: {str(exc)[:250]}")
-
-        if previous_status is not None and current_status != previous_status and ADMIN_ID:
-            if current_status == "offline":
-                notice = (
-                    "🚨 <b>KYLE VPN: СЕРВЕР НЕДОСТУПЕН</b>\n"
-                    "Проверка 3X-UI или VPN-порта завершилась ошибкой.\n"
-                    f"{detail}"
-                )
-            else:
-                notice = (
-                    "✅ <b>KYLE VPN: СОЕДИНЕНИЕ ВОССТАНОВЛЕНО</b>\n"
-                    "Проверка панели и VPN-порта снова прошла успешно.\n"
-                    f"{detail}"
-                )
-            try:
-                await bot.send_message(int(ADMIN_ID), notice, parse_mode="HTML")
-            except Exception as exc:
-                print(f"VPN health notification failed: {str(exc)[:200]}")
-
-        if previous_status is None:
-            print(f"VPN health monitor initial status: {current_status}")
-        previous_status = current_status
-        await asyncio.sleep(interval)
-
-
 async def subscription_reminder_loop():
     while True:
         try:
@@ -3458,17 +3395,14 @@ async def main():
 
     print("KYLE VPN запущен!")
     reminder_task = asyncio.create_task(subscription_reminder_loop())
-    health_task = asyncio.create_task(vpn_health_monitor_loop())
     try:
         await dp.start_polling(bot)
     finally:
-        for task in (reminder_task, health_task):
-            task.cancel()
-        for task in (reminder_task, health_task):
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+        reminder_task.cancel()
+        try:
+            await reminder_task
+        except asyncio.CancelledError:
+            pass
 
 
 if __name__ == "__main__":
