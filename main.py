@@ -2611,7 +2611,7 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="👤 В личный кабинет"),
+            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2652,7 +2652,7 @@ async def stars_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="👤 В личный кабинет"),
+            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2701,7 +2701,7 @@ async def regular_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="👤 В личный кабинет"),
+            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2751,7 +2751,7 @@ async def bonus_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="👤 В личный кабинет"),
+            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2787,7 +2787,11 @@ async def bonus_confirm(callback: CallbackQuery):
 
     block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
     if block_reason:
-        await callback.message.answer(block_reason, parse_mode="HTML")
+        await callback.message.answer(
+            block_reason,
+            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            parse_mode="HTML"
+        )
         return
 
     await save_user(callback.from_user)
@@ -2808,7 +2812,11 @@ async def bonus_confirm(callback: CallbackQuery):
         )
         if renewal_block:
             await db.rollback()
-            await callback.message.answer(renewal_block, parse_mode="HTML")
+            await callback.message.answer(
+                renewal_block,
+                reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+                parse_mode="HTML"
+            )
             return
 
         # Один и тот же экран оплаты не может создать два списания.
