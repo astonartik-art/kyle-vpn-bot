@@ -2560,6 +2560,9 @@ async def regular_buy(callback: CallbackQuery):
 
 @dp.callback_query(F.data.startswith("bonus_buy_"))
 async def bonus_buy(callback: CallbackQuery):
+    # Acknowledge immediately so Telegram does not keep the button spinner active
+    # while the VPN provisioning request is running.
+    await callback.answer("Проверяю бонусный баланс...")
     key = callback.data.replace("bonus_buy_", "")
     tariff = TARIFFS.get(key)
     if not tariff:
@@ -2611,9 +2614,8 @@ async def bonus_buy(callback: CallbackQuery):
             await db.rollback()
 
     if not order_id:
-        await callback.answer(
-            f"Недостаточно бонусов. На балансе {balance} ₽, нужно {tariff['price']} ₽.",
-            show_alert=True
+        await callback.message.answer(
+            f"Недостаточно бонусов. На балансе {balance} ₽, нужно {tariff['price']} ₽."
         )
         return
 
@@ -2669,7 +2671,6 @@ async def bonus_buy(callback: CallbackQuery):
             parse_mode="HTML"
         )
         print(f"Bonus purchase {order_id} failed: {str(exc)[:220]}")
-        await callback.answer("Средства возвращены.", show_alert=True)
         return
 
     updated_user = await get_user(callback.from_user.id)
@@ -2696,7 +2697,6 @@ async def bonus_buy(callback: CallbackQuery):
         parse_mode="HTML",
         message_effect_id="5046509860389126442"
     )
-    await callback.answer("Тариф оплачен бонусами!")
 
 @dp.callback_query(F.data.startswith("order_report_"))
 async def order_reported(callback: CallbackQuery):
