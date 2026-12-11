@@ -44,19 +44,19 @@ TRIAL_HOURS = 24
 
 TARIFFS = {
     "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 59, "days": 30},
-    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 167, "days": 60},
-    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 239, "days": 90},
-    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 299, "days": 120},
-    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 359, "days": 150},
-    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 419, "days": 180},
-    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 479, "days": 210},
-    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 539, "days": 240},
-    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 569, "days": 270},
-    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 629, "days": 300},
-    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 719, "days": 365},
-    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 839, "days": 450},
-    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 959, "days": 540},
-    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 1199, "days": 720},
+    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 125, "days": 60},
+    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 179, "days": 90},
+    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 224, "days": 120},
+    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 269, "days": 150},
+    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 314, "days": 180},
+    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 359, "days": 210},
+    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 404, "days": 240},
+    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 427, "days": 270},
+    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 472, "days": 300},
+    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 539, "days": 365},
+    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 629, "days": 450},
+    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 719, "days": 540},
+    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 899, "days": 720},
 }
 
 
