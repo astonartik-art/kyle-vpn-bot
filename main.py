@@ -663,6 +663,22 @@ async def get_subscription_renewal_block_reason(tg_id):
     )
 
 
+async def has_pending_subscription_order_db(db, tg_id):
+    cursor = await db.execute(
+        """
+        SELECT 1 FROM payments
+        WHERE tg_id = ? AND status = 'pending'
+        UNION ALL
+        SELECT 1 FROM manual_orders
+        WHERE tg_id = ? AND order_type = 'subscription'
+          AND status IN ('awaiting_payment', 'payment_reported', 'processing')
+        LIMIT 1
+        """,
+        (tg_id, tg_id)
+    )
+    return await cursor.fetchone() is not None
+
+
 async def subscription_purchase_block_reason(tg_id):
     """Не допускает раннюю покупку и несколько одновременно открытых заявок."""
     reason = await get_subscription_renewal_block_reason(tg_id)
@@ -2703,6 +2719,14 @@ async def stars_buy(callback: CallbackQuery):
 
     payload = f"kyle_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
     async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        if await has_pending_subscription_order_db(db, callback.from_user.id):
+            await db.rollback()
+            await callback.answer(
+                "У тебя уже есть незавершённый счёт или заявка.",
+                show_alert=True
+            )
+            return
         await db.execute(
             "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status) "
             "VALUES (?, ?, ?, ?, 'XTR', 'pending')",
@@ -2748,6 +2772,14 @@ async def regular_buy(callback: CallbackQuery):
 
     await save_user(callback.from_user)
     async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        if await has_pending_subscription_order_db(db, callback.from_user.id):
+            await db.rollback()
+            await callback.answer(
+                "У тебя уже есть незавершённый счёт или заявка.",
+                show_alert=True
+            )
+            return
         cursor = await db.execute(
             "INSERT INTO manual_orders (tg_id, tariff_key, amount, status) VALUES (?, ?, ?, 'awaiting_payment')",
             (callback.from_user.id, key, tariff["price"])
@@ -2846,6 +2878,13 @@ async def bonus_confirm(callback: CallbackQuery):
         if renewal_block:
             await db.rollback()
             await callback.message.answer(renewal_block, parse_mode="HTML")
+            return
+        if await has_pending_subscription_order_db(db, callback.from_user.id):
+            await db.rollback()
+            await callback.message.answer(
+                "⏳ У тебя уже есть незавершённый счёт или заявка. "
+                "Дождись результата, прежде чем создавать новую покупку."
+            )
             return
 
         # Один и тот же экран оплаты не может создать два списания.
