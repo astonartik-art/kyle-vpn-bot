@@ -740,6 +740,19 @@ async def vpn_link_or_error(tg_id, expiry):
         return None, "Не удалось создать VPN-подключение. Напиши в поддержку."
 
 
+def happ_import_button(vpn_link):
+    return InlineKeyboardButton(
+        text="🚀 ОТКРЫТЬ В HAPP",
+        url=f"happ://add/{quote(vpn_link, safe='')}"
+    )
+
+
+def main_menu_with_happ(vpn_link):
+    markup = main_menu()
+    markup.inline_keyboard.insert(0, [happ_import_button(vpn_link)])
+    return markup
+
+
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
 XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
 XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
@@ -1416,7 +1429,7 @@ async def redeem_promo(message: Message):
 
         link, error = await vpn_link_or_error(message.from_user.id, new_end)
         result = (
-            f"\n🔗 Ссылка для Happy:\n<code>{escape(link)}</code>"
+            "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
             if link else f"\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
         )
         await message.answer(
@@ -1428,7 +1441,8 @@ async def redeem_promo(message: Message):
             parse_mode="HTML",
             reply_markup=navigation_menu(
                 back_callback="gifts_bonus",
-                back_text="⬅️ Подарки и бонусы"
+                back_text="⬅️ Подарки и бонусы",
+                extra_rows=[[happ_import_button(link)]] if link else []
             )
         )
     except Exception as exc:
@@ -1757,7 +1771,7 @@ async def trial(callback: CallbackQuery):
 
     vpn_link, vpn_error = await vpn_link_or_error(callback.from_user.id, end)
     vpn_details = (
-        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
@@ -1770,7 +1784,9 @@ async def trial(callback: CallbackQuery):
         reply_markup=navigation_menu(
             back_callback="gifts_bonus",
             back_text="⬅️ Подарки и бонусы",
-            extra_rows=[[
+            extra_rows=(
+                [[happ_import_button(vpn_link)]] if vpn_link else []
+            ) + [[
                 InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
                 InlineKeyboardButton(text=" Тарифы", callback_data="shop")
             ]]
@@ -2241,9 +2257,10 @@ async def gift_redeem(callback: CallbackQuery):
         " ━━━━━━━━━━━━━ \n"
         f"📦 Подписка: <b>{tariff['name']}</b>\n"
         f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-        "🔗 <b>Твоя ссылка для Happ:</b>\n"
-        f"<code>{escape(vpn_link)}</code>",
-        reply_markup=navigation_menu(extra_rows=[[
+        "Нажми кнопку ниже, чтобы добавить VPN в Happ.",
+        reply_markup=navigation_menu(extra_rows=(
+            [[happ_import_button(vpn_link)]] if vpn_link else []
+        ) + [[
             InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
         ]]),
         parse_mode="HTML"
@@ -2435,9 +2452,10 @@ async def bonus_buy(callback: CallbackQuery):
         f"💸 Списано: <b>{tariff['price']} ₽</b>\n"
         f"💰 Остаток бонусов: <b>{new_balance} ₽</b>\n"
         f"📅 Подписка действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-        "🔗 Твоя ссылка для Happ:\n"
-        f"<code>{escape(vpn_link)}</code>",
-        reply_markup=navigation_menu(extra_rows=[[
+        "Нажми кнопку ниже, чтобы добавить VPN в Happ.",
+        reply_markup=navigation_menu(extra_rows=(
+            [[happ_import_button(vpn_link)]] if vpn_link else []
+        ) + [[
             InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
         ]]),
@@ -2782,9 +2800,8 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             " ━━━━━━━━━━━━━ \n"
             f"📦 Тариф: <b>{tariff['name']}</b>\n"
             f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-            "🔗 Твоя ссылка для Happ:\n"
-            f"<code>{escape(vpn_link)}</code>\n\n"
-            "Добавь ссылку в Happ и подключайся. Приятного пользования!",
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ. Приятного пользования! 🚀",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]]),
             parse_mode="HTML",
             message_effect_id="5046509860389126442"
         )
@@ -2924,7 +2941,7 @@ async def successful_payment(message: Message):
 
     vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     vpn_details = (
-        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
@@ -2935,7 +2952,7 @@ async def successful_payment(message: Message):
         f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
-        reply_markup=main_menu(),
+        reply_markup=main_menu_with_happ(vpn_link) if vpn_link else main_menu(),
         parse_mode="HTML",
         message_effect_id="5046509860389126442"
     )
@@ -3430,7 +3447,7 @@ async def connection(callback: CallbackQuery):
             callback.from_user.id, datetime.fromisoformat(subscription)
         )
         vpn_details = (
-            f"\n🔗 <b>Ссылка для Happ, INCY и V2Ray:</b>\n<code>{escape(vpn_link)}</code>"
+            "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
             if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
         )
         text = (
@@ -3451,7 +3468,9 @@ async def connection(callback: CallbackQuery):
 
     await callback.message.edit_text(
         text,
-        reply_markup=navigation_menu(extra_rows=[[
+        reply_markup=navigation_menu(extra_rows=(
+            [[happ_import_button(vpn_link)]] if active and vpn_link else []
+        ) + [[
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
             InlineKeyboardButton(text=" Кабинет", callback_data="profile")
         ]]),
@@ -3554,7 +3573,7 @@ async def grant_subscription(message: Message):
     end = await activate_subscription(target_id, days)
     vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
     vpn_details = (
-        f"\nСсылка для Happy:\n<code>{escape(vpn_link)}</code>"
+        "\n\nКнопка подключения отправлена пользователю."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
     await message.answer(
@@ -3572,7 +3591,12 @@ async def grant_subscription(message: Message):
             target_id,
             "🎉 Твоя подписка KYLE VPN активирована!\n"
             f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
-            "Реальный VPN-доступ будет доступен после запуска сервера.",
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if vpn_link else "⚠️ Не удалось подготовить ссылку подключения. Напиши в поддержку.",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]])
+                if vpn_link else None
+            ),
             parse_mode="HTML"
         )
     except Exception:
@@ -4475,7 +4499,7 @@ async def admin_extend_apply(callback: CallbackQuery):
         "✅ Подписка продлена на 30 дней.\n"
         f"Пользователь: <code>{tg_id}</code>\n"
         f"Действует до: <b>{format_date(end.isoformat())}</b>\n"
-        + (f"Ссылка для Happy:\n<code>{escape(link)}</code>" if link else f"⚠️ {escape(error or 'Не удалось обновить VPN') }"),
+        + ("\nКнопка подключения отправлена пользователю." if link else f"⚠️ {escape(error or 'Не удалось обновить VPN')}"),
         reply_markup=navigation_menu(
             back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
         ),
@@ -4485,7 +4509,15 @@ async def admin_extend_apply(callback: CallbackQuery):
         await bot.send_message(
             tg_id,
             f"🎉 Твоя подписка KYLE VPN продлена на 30 дней!\n"
-            f"Действует до: <b>{format_date(end.isoformat())}</b>.",
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if link else
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            f"⚠️ {escape(error or 'Не удалось обновить VPN')}",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(link)]])
+                if link else None
+            ),
             parse_mode="HTML"
         )
     except Exception:
