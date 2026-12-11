@@ -80,22 +80,21 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
 
 
 def main_menu():
-    # Compact premium-style layout. Telegram controls button colors and shapes.
+    # Premium compact layout; Telegram controls the actual button styling.
     rows = [
         [
-            InlineKeyboardButton(text="🛒 Купить", callback_data="shop"),
+            InlineKeyboardButton(text="✦ Тарифы", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+            InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
         ],
-
     ]
     if WEBAPP_URL:
         rows.insert(0, [
             InlineKeyboardButton(
-                text="🚀 Открыть KYLE VPN",
+                text="✧ Открыть KYLE VPN",
                 web_app=WebAppInfo(url=WEBAPP_URL)
             )
         ])
@@ -104,21 +103,23 @@ def main_menu():
 
 def main_menu_text():
     lines = [
-        " <b>ＫＹＬＥ  ＶＰＮ</b> ",
-        "<code>ＰＲＥＭＩＵＭ  ＶＰＮ  ＳＥＲＶＩＣＥ</code>",
+        "<b>ＫＹＬＥ  ＶＰＮ</b>",
+        "<code>ＰＲＥＭＩＵＭ  ＳＥＲＶＩＣＥ</code>",
+        "━━━━━━━━━━━━━━━━━━",
         "",
-        " <b>ТВОЯ СВОБОДА. ТВОЯ ЗАЩИТА. ТВОЙ KYLE VPN.</b>",
-        "Оставайся на связи и пользуйся интернетом без границ,",
-        "а быстрое и защищённое подключение — всегда под рукой.",
+        "<b>ИНТЕРНЕТ БЕЗ ЛИШНИХ ГРАНИЦ.</b>",
+        "Твоё подключение — под твоим контролем.",
+        "Комфортный доступ и управление в одном месте.",
         "",
-        "✦ <b>ТВОИ ПРЕИМУЩЕСТВА</b>",
-        "│  🎁  24 часа · пробный доступ",
-        "│  🪙  +10 ₽ · за каждого приглашённого друга",
-        "│  🔐  Защищённое подключение и удобное управление",
-        "└  ───────────────── ",
+        "✧ <b>ПРЕИМУЩЕСТВА KYLE</b>",
+        "│",
+        "├ 🎁  <b>24 часа</b> · пробный доступ",
+        "├ 🪙  <b>+10 ₽</b> · за приглашённого друга",
+        "└ 🔐  Защищённое подключение",
         "",
-        "<b>✨ ГОТОВ К СВОБОДЕ БЕЗ ГРАНИЦ?</b>",
-        "Выбирай раздел и наслаждайся KYLE VPN  ↓"
+        "━━━━━━━━━━━━━━━━━━",
+        "<b>ВЫБИРАЙ СВОЙ УРОВЕНЬ ДОСТУПА</b>",
+        "Нажми нужный раздел ниже  ↓"
     ]
     return chr(10).join(lines)
 
