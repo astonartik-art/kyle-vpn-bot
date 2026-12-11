@@ -762,6 +762,59 @@ async def promo_help(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.message(Command("bonus_add"))
+async def admin_add_bonus(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "💰 <b>Начисление рублей на бонусный баланс</b>\n\n"
+            "Использование: <code>/bonus_add 500</code>\n"
+            "Укажи целое число рублей от 1 до 1000000.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        amount = int(parts[1])
+    except ValueError:
+        await message.answer("❌ Укажи сумму целым числом. Например: <code>/bonus_add 500</code>", parse_mode="HTML")
+        return
+
+    if amount < 1 or amount > 1_000_000:
+        await message.answer("❌ Сумма должна быть от 1 до 1 000 000 ₽.")
+        return
+
+    await save_user(message.from_user)
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        await db.execute(
+            "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+            (amount, message.from_user.id)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (message.from_user.id, amount, "Ручное начисление администратором")
+        )
+        cursor = await db.execute(
+            "SELECT balance FROM users WHERE tg_id = ?",
+            (message.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        new_balance = int(row[0] or 0) if row else amount
+        await db.commit()
+
+    await message.answer(
+        "✅ <b>Рубли успешно начислены!</b>\n"
+        f"➕ Начислено: <b>+{amount} ₽</b>\n"
+        f"💰 Текущий баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+
+
 @dp.message(Command("promo"))
 async def redeem_promo(message: Message):
     parts = (message.text or "").split(maxsplit=1)
