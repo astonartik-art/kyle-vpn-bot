@@ -2574,6 +2574,22 @@ async def bonus_buy(callback: CallbackQuery):
         cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (callback.from_user.id,))
         row = await cursor.fetchone()
         balance = int(row[0] or 0) if row else 0
+
+        # Reconcile a stale users.balance value against the bonus ledger.
+        # This protects purchases when the displayed balance and stored balance drift apart.
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM bonus_transactions WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        ledger_row = await cursor.fetchone()
+        ledger_balance = int(ledger_row[0] or 0) if ledger_row else 0
+        if ledger_balance > balance:
+            balance = ledger_balance
+            await db.execute(
+                "UPDATE users SET balance = ? WHERE tg_id = ?",
+                (balance, callback.from_user.id)
+            )
+
         if balance >= tariff["price"]:
             cursor = await db.execute(
                 "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
