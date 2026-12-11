@@ -1848,7 +1848,7 @@ async def admin_reject_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана.", show_alert=True)
             return
-        await db.execute(
+        cursor = await db.execute(
             """
             UPDATE manual_orders
             SET status = 'rejected'
@@ -1856,6 +1856,10 @@ async def admin_reject_manual_order(callback: CallbackQuery):
             """,
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже обрабатывается или обработана.", show_alert=True)
+            return
         if order["order_type"] == "gift" and order["gift_order_id"]:
             await db.execute(
                 "UPDATE gift_orders SET status = 'rejected' WHERE id = ? AND status = 'pending_payment'",
@@ -1913,10 +1917,14 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
             return
-        await db.execute(
+        cursor = await db.execute(
             "UPDATE manual_orders SET status = 'processing' WHERE id = ? AND status = 'payment_reported'",
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже обрабатывается или обработана.", show_alert=True)
+            return
         await db.commit()
 
     tariff = TARIFFS.get(order["tariff_key"])
@@ -1941,14 +1949,23 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                 (gift_expiry, order["gift_order_id"])
             )
             if cursor.rowcount != 1:
-                await db.rollback()
-                await callback.answer("Подарочный заказ не найден или уже обработан.", show_alert=True)
+                await db.execute(
+                    "UPDATE manual_orders SET status = 'payment_reported' "
+                    "WHERE id = ? AND status = 'processing'",
+                    (order_id,)
+                )
+                await db.commit()
+                await callback.answer("Подарочный заказ не найден или уже обработан. Заявка возвращена на проверку.", show_alert=True)
                 return
-            await db.execute(
+            cursor = await db.execute(
                 "UPDATE manual_orders SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP "
                 "WHERE id = ? AND status = 'processing'",
                 (order_id,)
             )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                await callback.answer("Не удалось завершить заявку. Попробуй обновить список.", show_alert=True)
+                return
             await db.commit()
         async with aiosqlite.connect(DB_NAME) as db:
             cursor = await db.execute(
