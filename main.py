@@ -3433,50 +3433,67 @@ async def referral_count(tg_id):
 
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
-    user = await get_user(callback.from_user.id)
-    subscription = user["subscription_until"] if user else None
-    active = False
-    if subscription:
+    # Сразу убираем индикатор ожидания Telegram, не дожидаясь ответа VPN-панели.
+    await callback.answer("Загружаю подключения…")
+    try:
+        user = await get_user(callback.from_user.id)
+        subscription = user["subscription_until"] if user else None
+        active = False
+        expiry = None
+
+        if subscription:
+            try:
+                expiry = datetime.fromisoformat(subscription)
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                active = expiry > datetime.now(timezone.utc)
+            except (ValueError, TypeError):
+                active = False
+
+        vpn_link = None
+        if active:
+            vpn_link, vpn_error = await vpn_link_or_error(
+                callback.from_user.id, expiry
+            )
+            vpn_details = (
+                "\\n\\nНажми кнопку ниже, чтобы добавить VPN в Happ."
+                if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+            )
+            text = (
+                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\\n"
+                " ━━━━━━━━━━━━━ \\n"
+                "🟢 Подписка активна.\\n"
+                f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+                "📱 Лимит: до 3 одновременных IP-подключений."
+                + vpn_details
+            )
+        else:
+            text = (
+                "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\\n"
+                " ━━━━━━━━━━━━━ \\n"
+                "🔴 Активной подписки пока нет.\\n\\n"
+                "Выбери тариф или активируй пробный период."
+            )
+
+        await callback.message.edit_text(
+            text,
+            reply_markup=navigation_menu(extra_rows=(
+                [[happ_import_button(vpn_link)]] if active and vpn_link else []
+            ) + [[
+                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+                InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+            ]]),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Connection menu failed for {callback.from_user.id}: {str(exc)[:300]}")
         try:
-            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
-        except (ValueError, TypeError):
-            pass
-
-    if active:
-        vpn_link, vpn_error = await vpn_link_or_error(
-            callback.from_user.id, datetime.fromisoformat(subscription)
-        )
-        vpn_details = (
-            "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
-            if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
-        )
-        text = (
-            "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
-            " ━━━━━━━━━━━━━ \n"
-            "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
-            "📱 Лимит: до 3 одновременных IP-подключений."
-            + vpn_details
-        )
-    else:
-        text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            " ━━━━━━━━━━━━━ \n"
-            "🔴 Активной подписки пока нет.\n\n"
-            "Выбери тариф или активируй пробный период."
-        )
-
-    await callback.message.edit_text(
-        text,
-        reply_markup=navigation_menu(extra_rows=(
-            [[happ_import_button(vpn_link)]] if active and vpn_link else []
-        ) + [[
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text=" Кабинет", callback_data="profile")
-        ]]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
+            await callback.message.answer(
+                "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                reply_markup=navigation_menu()
+            )
+        except Exception as send_exc:
+            print(f"Connection fallback failed: {str(send_exc)[:200]}")
 
 
 @dp.message(Command("help"))
