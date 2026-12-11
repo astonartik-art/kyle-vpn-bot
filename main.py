@@ -395,9 +395,13 @@ async def init_db():
         bonus_order_columns = {row[1] for row in await bonus_order_columns_cursor.fetchall()}
         if "source_message_id" not in bonus_order_columns:
             await db.execute("ALTER TABLE bonus_orders ADD COLUMN source_message_id INTEGER")
+        # Один экран может быть переиспользован для разных тарифов.
+        # Защищаем от повтора только сочетание пользователь + экран + тариф.
+        await db.execute("DROP INDEX IF EXISTS idx_bonus_orders_source_message")
         await db.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_source_message "
-            "ON bonus_orders(tg_id, source_message_id) WHERE source_message_id IS NOT NULL"
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_source_message_tariff "
+            "ON bonus_orders(tg_id, source_message_id, tariff_key) "
+            "WHERE source_message_id IS NOT NULL"
         )
         await db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_one_processing "
@@ -2684,8 +2688,8 @@ async def bonus_buy(callback: CallbackQuery):
         # Один и тот же экран оплаты не может создать два списания.
         cursor = await db.execute(
             "SELECT id, tariff_key, status FROM bonus_orders "
-            "WHERE tg_id = ? AND source_message_id = ? LIMIT 1",
-            (callback.from_user.id, source_message_id)
+            "WHERE tg_id = ? AND source_message_id = ? AND tariff_key = ? LIMIT 1",
+            (callback.from_user.id, source_message_id, key)
         )
         same_screen_order = await cursor.fetchone()
         if same_screen_order:
