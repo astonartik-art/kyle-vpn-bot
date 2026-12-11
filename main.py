@@ -3292,7 +3292,7 @@ async def connection(callback: CallbackQuery):
             callback.from_user.id, datetime.fromisoformat(subscription)
         )
         vpn_details = (
-            f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+            f"\n🔗 <b>Ссылка для Happ, INCY и V2Ray:</b>\n<code>{escape(vpn_link)}</code>"
             if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
         )
         text = (
