@@ -3735,7 +3735,7 @@ async def profile(event):
     )
     keyboard = navigation_menu(extra_rows=[
         [
-            InlineKeyboardButton(text="💳 Оплаты", callback_data="payment_history"),
+            InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
             InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
         [InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")],
@@ -3754,42 +3754,83 @@ async def profile(event):
 async def payment_history(callback: CallbackQuery):
     user_id = callback.from_user.id
     items = []
+
+    status_labels = {
+        "paid": "✅ Оплачен",
+        "pending": "🕓 Ожидает оплаты",
+        "awaiting_payment": "🕓 Ожидает перевод",
+        "payment_reported": "🔎 Проверяется",
+        "processing": "⚙️ Обрабатывается",
+        "failed": "❌ Не выполнен",
+        "rejected": "🚫 Отклонён",
+    }
+
     async with aiosqlite.connect(DB_NAME) as db:
+        # Telegram Stars: сумма хранится в звёздах, не в рублях.
         cursor = await db.execute(
-            "SELECT tariff_key, amount, paid_at FROM payments WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            "SELECT tariff_key, amount, currency, status, created_at, paid_at "
+            "FROM payments WHERE tg_id = ?",
             (user_id,)
         )
-        for tariff_key, amount, paid_at in await cursor.fetchall():
+        for tariff_key, amount, currency, status, created_at, paid_at in await cursor.fetchall():
             tariff = TARIFFS.get(str(tariff_key), {})
             items.append({
-                "date": paid_at,
-                "amount": float(amount or 0) / 100,
-                "name": tariff.get("name", "Тариф " + str(tariff_key))
+                "date": paid_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ⭐" if currency == "XTR" else f"{int(amount or 0)} ₽",
+                "method": "Telegram Stars ⭐" if currency == "XTR" else "Онлайн-оплата",
+                "status": status_labels.get(status, status),
             })
+
+        # Переводы: показываем и оплаченные, и ожидающие проверки заявки.
         cursor = await db.execute(
-            "SELECT tariff_key, amount, confirmed_at FROM manual_orders WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            "SELECT tariff_key, amount, status, created_at, confirmed_at, order_type "
+            "FROM manual_orders WHERE tg_id = ?",
             (user_id,)
         )
-        for tariff_key, amount, confirmed_at in await cursor.fetchall():
+        for tariff_key, amount, status, created_at, confirmed_at, order_type in await cursor.fetchall():
+            if order_type != "subscription":
+                continue
             tariff = TARIFFS.get(str(tariff_key), {})
             items.append({
-                "date": confirmed_at,
-                "amount": float(amount or 0),
-                "name": tariff.get("name", "Тариф " + str(tariff_key))
+                "date": confirmed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Переводом 💳",
+                "status": status_labels.get(status, status),
+            })
+
+        # Покупки за бонусы учитываются отдельно от обычных платежей.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, status, created_at, completed_at "
+            "FROM bonus_orders WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, status, created_at, completed_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": completed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Бонусный баланс 💰",
+                "status": status_labels.get(status, status),
             })
 
     items.sort(key=lambda item: item["date"] or "", reverse=True)
-    lines = ["💳 <b>ИСТОРИЯ ОПЛАТ KYLE VPN</b>", " ━━━━━━━━━━━━━ "]
+    lines = ["📜 <b>ИСТОРИЯ ПОКУПОК KYLE VPN</b>", " ━━━━━━━━━━━━━ "]
     if not items:
-        lines.append("Подтверждённых оплат пока нет.")
+        lines.append("Покупок пока нет. Самое время выбрать свой тариф! 🚀")
     else:
-        for item in items[:10]:
+        for index, item in enumerate(items[:10], 1):
             lines.append(
-                "\n• <b>" + escape(item["name"]) + "</b> — "
-                + f"{item['amount']:.0f} ₽\n  📅 {format_date(item['date'])}"
+                f"\n<b>{index}. {escape(item['name'])}</b>\n"
+                f"💳 Сумма: <b>{escape(item['amount'])}</b>\n"
+                f"🧾 Способ: {escape(item['method'])}\n"
+                f"📌 Статус: {escape(item['status'])}\n"
+                f"📅 Дата: {format_date(item['date'])}"
             )
         if len(items) > 10:
-            lines.append(f"\nПоказаны последние 10 из {len(items)} оплат.")
+            lines.append(f"\nПоказаны последние 10 из {len(items)} заказов.")
 
     await callback.message.edit_text(
         "\n".join(lines),
