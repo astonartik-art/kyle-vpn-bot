@@ -431,7 +431,7 @@ async def make_gift_link(code):
 def gift_share_keyboard(link):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="📤 Отправить подарок другу", url=f"https://t.me/share/url?url={quote(link, safe='')}&text=Тебе подарок от KYLE VPN!")],
-        [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
     ])
 
 
@@ -1334,7 +1334,7 @@ async def gift_shop(callback: CallbackQuery):
             )
             for key, tariff in items[index:index + 2]
         ])
-    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="home")])
+    rows.append([InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")])
     await callback.message.edit_text(
         "🎁 <b>ПОДАРОЧНАЯ ПОДПИСКА KYLE VPN</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -1459,7 +1459,7 @@ async def gift_regular_buy(callback: CallbackQuery):
         [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
         [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")],
         [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"gift_buy_{key}")],
-        [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
     ])
     await callback.message.edit_text(
         "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
@@ -1501,9 +1501,13 @@ async def my_gifts(callback: CallbackQuery):
             "━━━━━━━━━━━━━━━━━━\n"
             "Здесь будут отображаться подарочные подписки, которые ты оформил.\n\n"
             "Пока подарков нет — самое время порадовать друга!",
-            reply_markup=navigation_menu(extra_rows=[[
-                InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")
-            ]]),
+            reply_markup=navigation_menu(
+                back_callback="gifts_bonus",
+                back_text="⬅️ Подарки и бонусы",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")
+                ]]
+            ),
             parse_mode="HTML"
         )
         await callback.answer()
@@ -1569,7 +1573,11 @@ async def my_gifts(callback: CallbackQuery):
     rows.append([InlineKeyboardButton(text="🎁 Подарить ещё", callback_data="gift_shop")])
     await callback.message.edit_text(
         "\n".join(lines),
-        reply_markup=navigation_menu(extra_rows=rows),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы",
+            extra_rows=rows
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
