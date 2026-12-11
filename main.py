@@ -1806,18 +1806,17 @@ async def revoke_promo_days(message: Message):
         await message.answer("⚠️ Не удалось отменить бонус. Проверь логи Railway.")
 
 
-@dp.message(Command("shop"))
 @dp.callback_query(F.data == "constructor")
 async def constructor_screen(callback: CallbackQuery):
     tariff = TARIFFS[CONSTRUCTOR_TARIFF_KEY]
     balance = await get_bonus_balance(callback.from_user.id)
     await callback.message.edit_text(
-        "🛠 <b>КОНСТРУКТОР KYLE VPN</b>\\n"
-        " ━━━━━━━━━━━━━ \\n"
-        "Собери подписку с нужными параметрами.\\n\\n"
-        "⏳ Срок: <b>3 месяца · 90 дней</b>\\n"
-        "📱 Устройства: <b>1 одновременное подключение</b>\\n"
-        "🔐 Лимит будет применён непосредственно на VPN-сервере.\\n\\n"
+        "🛠 <b>КОНСТРУКТОР KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Собери подписку с нужными параметрами.\n\n"
+        "⏳ Срок: <b>3 месяца · 90 дней</b>\n"
+        "📱 Устройства: <b>1 одновременное подключение</b>\n"
+        "🔐 Лимит будет применён непосредственно на VPN-сервере.\n\n"
         f"💳 Стоимость: <b>{tariff['price']} ₽</b> или <b>{tariff['stars']} ⭐</b>\\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\\n\\n"
         "Выбери способ оплаты:",
@@ -1832,6 +1831,7 @@ async def constructor_screen(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.message(Command("shop"))
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     text = (
