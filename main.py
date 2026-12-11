@@ -1133,6 +1133,16 @@ async def start(message: Message):
             )
             return
 
+    if message.text == "▶️ Start":
+        # The persistent bottom keyboard is already installed; don't resend
+        # the welcome message on every tap of the Start button.
+        await message.answer(
+            welcome,
+            reply_markup=main_menu(),
+            parse_mode="HTML"
+        )
+        return
+
     await message.answer(
         "👋 Добро пожаловать в KYLE VPN!",
         reply_markup=persistent_bottom_keyboard(),
@@ -1151,11 +1161,6 @@ async def start_from_button(callback: CallbackQuery):
     await cleanup_previous_bot_messages(callback.message.chat.id)
     await register_user(callback.from_user)
     welcome = main_menu_text()
-    await callback.message.answer(
-        "👋 Добро пожаловать в KYLE VPN!",
-        reply_markup=persistent_bottom_keyboard(),
-        parse_mode="HTML"
-    )
     await callback.message.answer(
         welcome,
         reply_markup=main_menu(),
