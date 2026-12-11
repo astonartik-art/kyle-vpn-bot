@@ -43,7 +43,7 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "STANDARD · 1 месяц", "price": 149, "stars": 100, "days": 30},
+    "1": {"name": "STANDARD · 1 месяц", "price": 99, "old_price": 149, "stars": 100, "days": 30},
     "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 187, "days": 60},
     "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 270, "days": 90},
     "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 335, "days": 120},
@@ -129,6 +129,18 @@ def main_menu_text():
     return chr(10).join(lines)
 
 
+def tariff_price_html(tariff):
+    old_price = tariff.get('old_price')
+    if old_price and old_price > tariff['price']:
+        return '<s>' + str(old_price) + ' ₽</s> <b>' + str(tariff['price']) + ' ₽</b>'
+    return '<b>' + str(tariff['price']) + ' ₽</b>'
+
+def tariff_button_price(tariff):
+    old_price = tariff.get('old_price')
+    if old_price and old_price > tariff['price']:
+        return '1̶4̶9̶₽ → ' + str(tariff['price']) + '₽'
+    return str(tariff['price']) + '₽'
+
 def shop_menu():
     short_names = {
         "STANDARD": "STD",
@@ -153,7 +165,7 @@ def shop_menu():
         label = short_names.get(name, name[:5].upper())
         tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"{label} · {key}м · {tariff['price']}₽",
+                text=f"{label} · {key}м · {tariff_button_price(tariff)}",
                 callback_data=f"buy_{key}"
             )
         )
@@ -1803,7 +1815,7 @@ async def gift_shop(callback: CallbackQuery):
     for index in range(0, len(items), 2):
         rows.append([
             InlineKeyboardButton(
-                text=f"🎁 {tariff['name']} · {tariff['price']} ₽",
+                text=f"🎁 {tariff['name']} · {tariff_button_price(tariff)}",
                 callback_data=f"gift_buy_{key}"
             )
             for key, tariff in items[index:index + 2]
@@ -1833,7 +1845,7 @@ async def gift_buy(callback: CallbackQuery):
         " <b>ОФОРМЛЕНИЕ ПОДАРКА KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 Стоимость: <b>{tariff['price']} ₽</b>\n"
+        f"💳 Стоимость: {tariff_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
