@@ -1518,7 +1518,8 @@ async def my_gifts(callback: CallbackQuery):
             "redeeming": "⚙️ Активируется",
             "redeemed": "✅ Активирован",
             "expired": "⌛ Срок действия истёк",
-            "rejected": "❌ Оплата отклонена"
+            "rejected": "❌ Оплата отклонена",
+            "refunded": "💰 Возвращён покупателю"
         }
         lines.extend([
             "",
@@ -1641,6 +1642,67 @@ async def gift_redeem(callback: CallbackQuery):
             await db.rollback()
             await callback.answer("Тариф подарка не найден. Напиши в поддержку.", show_alert=True)
             return
+        # Если у получателя уже есть активная подписка, возвращаем стоимость подарка покупателю.
+        cursor = await db.execute(
+            "SELECT subscription_until FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        recipient_row = await cursor.fetchone()
+        active_subscription = False
+        if recipient_row and recipient_row[0]:
+            try:
+                current_end = datetime.fromisoformat(recipient_row[0])
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                active_subscription = current_end > now
+            except (TypeError, ValueError):
+                active_subscription = False
+
+        if active_subscription:
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'refunded', redeemed_by = ? "
+                "WHERE id = ? AND status = 'available'",
+                (callback.from_user.id, gift["id"])
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                await callback.answer("Подарок уже обработан.", show_alert=True)
+                return
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (gift["amount"], gift["buyer_tg_id"])
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (gift["buyer_tg_id"], gift["amount"],
+                 f"Возврат за подарок #{gift['id']}: у получателя уже есть активная подписка")
+            )
+            await db.commit()
+            try:
+                await bot.send_message(
+                    gift["buyer_tg_id"],
+                    "💰 <b>ВОЗВРАТ ЗА ПОДАРОК</b>\n"
+                    "━━━━━━━━━━━━━━━━━━\n"
+                    "У получателя уже есть активная подписка KYLE VPN, поэтому подарок не был активирован.\n"
+                    f"➕ <b>{gift['amount']} ₽</b> возвращено на твой бонусный баланс.\n"
+                    "Подарок отмечен как возвращённый.",
+                    parse_mode="HTML"
+                )
+            except Exception as exc:
+                print(f"Gift refund buyer notification failed for gift {gift['id']}: {str(exc)[:160]}")
+            await callback.message.edit_text(
+                "ℹ️ <b>ПОДАРОК НЕ ПОТРЕБОВАЛСЯ</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "У тебя уже есть активная подписка KYLE VPN.\n"
+                "Подарок не активирован, а его стоимость возвращена покупателю на бонусный баланс.",
+                reply_markup=navigation_menu(extra_rows=[[
+                    InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
+                ]]),
+                parse_mode="HTML"
+            )
+            await callback.answer("Покупателю возвращены бонусы.")
+            return
+
         cursor = await db.execute(
             "UPDATE gift_orders SET status = 'redeeming', redeemed_by = ? WHERE id = ? AND status = 'available'",
             (callback.from_user.id, gift["id"])
