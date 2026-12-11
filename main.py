@@ -132,6 +132,11 @@ def main_menu_text():
 def tariff_price_html(tariff):
     return '<b>' + str(tariff['price']) + ' ₽</b>'
 
+def tariff_checkout_price_html(tariff):
+    if tariff['price'] == 99:
+        return '<s>149 ₽</s> <b>99 ₽</b>'
+    return tariff_price_html(tariff)
+
 def tariff_button_price(tariff):
     price = str(tariff['price']) + '₽'
     return price + ' 🏷️' if tariff['price'] == 99 else price
@@ -2305,7 +2310,7 @@ async def buy(callback: CallbackQuery):
         "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 Стоимость: {tariff_price_html(tariff)}\n"
+        f"💳 Стоимость: {tariff_checkout_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты. Для оплаты бонусами на балансе должна быть вся сумма.",
         reply_markup=keyboard,
