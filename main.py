@@ -1664,11 +1664,13 @@ async def profile(event):
     )
     keyboard = navigation_menu(extra_rows=[
         [
-            InlineKeyboardButton(text="💳 История оплат", callback_data="payment_history"),
-            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
-            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+            InlineKeyboardButton(text="💳 Оплаты", callback_data="payment_history"),
+            InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
-        [InlineKeyboardButton(text="🛒 Выбрать тариф", callback_data="shop")]
+        [
+            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
