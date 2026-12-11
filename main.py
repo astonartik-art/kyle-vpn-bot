@@ -2690,18 +2690,22 @@ async def bonus_buy(callback: CallbackQuery):
         same_screen_order = await cursor.fetchone()
         if same_screen_order:
             existing_id, existing_key, existing_status = same_screen_order
-            await db.rollback()
             if existing_status == "paid":
+                await db.rollback()
                 await callback.message.answer(
                     f"✅ Заказ #{existing_id} с этого экрана уже оплачен. "
                     "Повторное списание не выполнено."
                 )
-            else:
+                return
+            if existing_status != "processing":
+                await db.rollback()
                 await callback.message.answer(
-                    f"⏳ Заказ #{existing_id} уже обрабатывается. "
-                    "Дождись результата — повторно нажимать не нужно."
+                    f"⚠️ Заказ #{existing_id} уже завершён со статусом «{existing_status}». "
+                    "Открой тарифы и создай новую заявку."
                 )
-            return
+                return
+            # Свежий processing-заказ не запускаем второй раз. Старый оставляем
+            # для безопасного восстановления ниже, без повторного списания.
 
         # Не запускаем параллельную выдачу доступа и не списываем повторно,
         # пока предыдущий бонусный заказ этого пользователя обрабатывается.
