@@ -256,6 +256,14 @@ async def init_db():
         """)
 
         await db.execute("""
+            CREATE TABLE IF NOT EXISTS renewal_authorizations (
+                tg_id INTEGER PRIMARY KEY,
+                authorized_until TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )
+        """)
+
+        await db.execute("""
             CREATE TABLE IF NOT EXISTS promo_codes (
                 code TEXT PRIMARY KEY,
                 days INTEGER NOT NULL,
@@ -651,15 +659,69 @@ def subscription_renewal_block_reason(subscription_until, now=None):
         f"⏳ Осталось примерно: <b>{days_left} дн.</b>\n\n"
         "Продление откроется за 3 дня до окончания подписки — "
         f"<b>{format_date(renewal_date.isoformat())}</b>.\n"
-        "Мы также пришлём уведомление, когда продление станет доступно."
+        "Мы также пришлём уведомление, когда продление станет доступно.\\n\\n"\n        "Если хочешь купить дополнительный срок уже сейчас, выбери досрочное продление ниже."
     )
+
+
+def renewal_prompt_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Да, продлить досрочно", callback_data="renewal_force_yes")],
+        [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="shop")]
+    ])
+
+
+async def has_renewal_authorization(tg_id, subscription_until):
+    if not subscription_until:
+        return False
+    now_text = datetime.now(timezone.utc).isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT 1 FROM renewal_authorizations "
+            "WHERE tg_id = ? AND authorized_until = ? AND expires_at > ?",
+            (tg_id, subscription_until, now_text)
+        )
+        return await cursor.fetchone() is not None
+
+
+async def grant_renewal_authorization(tg_id):
+    user = await get_user(tg_id)
+    subscription_until = user["subscription_until"] if user else None
+    if not subscription_until:
+        return False
+    expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "INSERT INTO renewal_authorizations (tg_id, authorized_until, expires_at) "
+            "VALUES (?, ?, ?) ON CONFLICT(tg_id) DO UPDATE SET "
+            "authorized_until = excluded.authorized_until, expires_at = excluded.expires_at",
+            (tg_id, subscription_until, expires_at)
+        )
+        await db.commit()
+    return True
 
 
 async def get_subscription_renewal_block_reason(tg_id):
     user = await get_user(tg_id)
-    return subscription_renewal_block_reason(
-        user["subscription_until"] if user else None
+    subscription_until = user["subscription_until"] if user else None
+    if await has_renewal_authorization(tg_id, subscription_until):
+        return None
+    return subscription_renewal_block_reason(subscription_until)
+
+
+@dp.callback_query(F.data == "renewal_force_yes")
+async def renewal_force_yes(callback: CallbackQuery):
+    if not await grant_renewal_authorization(callback.from_user.id):
+        await callback.answer("Активная подписка не найдена.", show_alert=True)
+        return
+    await callback.message.edit_text(
+        "✅ <b>ДОСРОЧНОЕ ПРОДЛЕНИЕ РАЗРЕШЕНО</b>\\n"
+        "━━━━━━━━━━━━━\\n"
+        "Выбери тариф — его срок добавится к текущей дате окончания подписки.\\n"
+        "Разрешение действует 7 дней и сбросится после изменения срока подписки.",
+        reply_markup=shop_menu(),
+        parse_mode="HTML"
     )
+    await callback.answer("Можно выбрать тариф.")
 
 
 async def activate_subscription(tg_id, days):
@@ -2807,7 +2869,17 @@ async def bonus_confirm(callback: CallbackQuery):
             (callback.from_user.id,)
         )
         subscription_row = await cursor.fetchone()
-        renewal_block = subscription_renewal_block_reason(
+        authorized_cursor = await db.execute(
+            "SELECT 1 FROM renewal_authorizations "
+            "WHERE tg_id = ? AND authorized_until = ? AND expires_at > ?",
+            (
+                callback.from_user.id,
+                subscription_row[0] if subscription_row else None,
+                datetime.now(timezone.utc).isoformat()
+            )
+        )
+        force_authorized = await authorized_cursor.fetchone() is not None
+        renewal_block = None if force_authorized else subscription_renewal_block_reason(
             subscription_row[0] if subscription_row else None
         )
         if renewal_block:
@@ -3455,7 +3527,17 @@ async def successful_payment(message: Message):
             (message.from_user.id,)
         )
         user_row = await cursor.fetchone()
-        renewal_block = subscription_renewal_block_reason(
+        authorized_cursor = await db.execute(
+            "SELECT 1 FROM renewal_authorizations "
+            "WHERE tg_id = ? AND authorized_until = ? AND expires_at > ?",
+            (
+                message.from_user.id,
+                user_row["subscription_until"] if user_row else None,
+                now.isoformat()
+            )
+        )
+        force_authorized = await authorized_cursor.fetchone() is not None
+        renewal_block = None if force_authorized else subscription_renewal_block_reason(
             user_row["subscription_until"] if user_row else None
         )
         if renewal_block:
