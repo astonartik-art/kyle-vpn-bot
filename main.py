@@ -1977,7 +1977,7 @@ async def show_referral(event):
 async def gifts_bonus(callback: CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text=" Пробник", callback_data="trial"),
+            InlineKeyboardButton(text="🎁 Пробник", callback_data="trial"),
             InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
         ],
         [
