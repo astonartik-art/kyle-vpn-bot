@@ -2436,6 +2436,12 @@ async def bonus_buy(callback: CallbackQuery):
         ]]),
         parse_mode="HTML"
     )
+    await callback.message.answer(
+        "🎉 <b>ПОЗДРАВЛЯЕМ С ПОКУПКОЙ KYLE VPN!</b>\n"
+        "Твой тариф успешно активирован. Приятного пользования! 🚀",
+        parse_mode="HTML",
+        message_effect_id="5046509860389126442"
+    )
     await callback.answer("Тариф оплачен бонусами!")
 
 @dp.callback_query(F.data.startswith("order_report_"))
@@ -2772,7 +2778,8 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             "🔗 Твоя ссылка для Happ:\n"
             f"<code>{escape(vpn_link)}</code>\n\n"
             "Добавь ссылку в Happ и подключайся. Приятного пользования!",
-            parse_mode="HTML"
+            parse_mode="HTML",
+            message_effect_id="5046509860389126442"
         )
     except Exception as exc:
         print(f"Could not send activation message to {order['tg_id']}: {str(exc)[:180]}")
@@ -2922,7 +2929,8 @@ async def successful_payment(message: Message):
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
         reply_markup=main_menu(),
-        parse_mode="HTML"
+        parse_mode="HTML",
+        message_effect_id="5046509860389126442"
     )
 
 
