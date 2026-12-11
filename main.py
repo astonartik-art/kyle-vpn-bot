@@ -674,7 +674,7 @@ def subscription_renewal_block_reason(subscription_until, now=None):
 def renewal_prompt_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Да, продлить досрочно", callback_data="renewal_force_yes")],
-        [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="shop")]
+        [InlineKeyboardButton(text="❌ Нет, отмена", callback_data="home")]
     ])
 
 def gift_renewal_prompt_keyboard():
