@@ -3261,28 +3261,119 @@ async def admin_extend_apply(callback: CallbackQuery):
         pass
 
 
-@dp.callback_query(F.data == "admin_stats")
-async def admin_stats_button(callback: CallbackQuery):
-    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
-        await callback.answer("Нет доступа.", show_alert=True)
-        return
+async def collect_admin_analytics():
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat()
+    cutoff_7d = (now - timedelta(days=7)).isoformat()
+    cutoff_30d = (now - timedelta(days=30)).isoformat()
 
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute("SELECT COUNT(*) FROM users")
         users_count = (await cursor.fetchone())[0]
         cursor = await db.execute(
             "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL AND subscription_until > ?",
-            (datetime.now(timezone.utc).isoformat(),)
+            (now_text,)
         )
         active_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
+        referral_balance = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_7d,)
+        )
+        new_7d = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_30d,)
+        )
+        new_30d = (await cursor.fetchone())[0]
 
-    await callback.message.answer(
-        "📊 <b>Статистика KYLE VPN</b>\n\n"
-        f"👥 Всего пользователей: <b>{users_count}</b>\n"
-        f"🟢 Активных подписок: <b>{active_count}</b>",
-        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
-        parse_mode="HTML"
+        revenue = {}
+        periods = [
+            ("За всё время", None),
+            ("За 30 дней", cutoff_30d),
+            ("За 7 дней", cutoff_7d)
+        ]
+        for label, cutoff in periods:
+            if cutoff:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL AND datetime(paid_at) >= datetime(?)",
+                    (cutoff,)
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL AND datetime(confirmed_at) >= datetime(?)",
+                    (cutoff,)
+                )
+            else:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL"
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL"
+                )
+            manual_count, manual_amount = await cursor.fetchone()
+            revenue[label] = {
+                "count": int(digital_count or 0) + int(manual_count or 0),
+                "amount": float(digital_amount or 0) / 100 + float(manual_amount or 0)
+            }
+
+    return {
+        "users": users_count,
+        "active": active_count,
+        "new_7d": new_7d,
+        "new_30d": new_30d,
+        "referral_balance": referral_balance,
+        "revenue": revenue
+    }
+
+
+def format_admin_analytics(data):
+    revenue = data["revenue"]
+    return (
+        "📊 <b>АНАЛИТИКА KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"👥 Всего пользователей: <b>{data['users']}</b>\n"
+        f"🟢 Активных подписок: <b>{data['active']}</b>\n"
+        f"🆕 Новых за 7 дней: <b>{data['new_7d']}</b>\n"
+        f"🆕 Новых за 30 дней: <b>{data['new_30d']}</b>\n\n"
+        "💰 <b>ПОДТВЕРЖДЁННАЯ ВЫРУЧКА</b>\n"
+        f"За всё время: <b>{revenue['За всё время']['amount']:.0f} ₽</b> · оплат: {revenue['За всё время']['count']}\n"
+        f"За 30 дней: <b>{revenue['За 30 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 30 дней']['count']}\n"
+        f"За 7 дней: <b>{revenue['За 7 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 7 дней']['count']}\n\n"
+        f"🎁 Бонусный баланс пользователей: <b>{data['referral_balance']} ₽</b>\n"
+        "<i>Учитываются только успешные платежи и заявки, подтверждённые администратором. Ожидающие оплаты не входят в выручку.</i>"
     )
+
+
+@dp.callback_query(F.data == "admin_stats")
+async def admin_stats_button(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        data = await collect_admin_analytics()
+        await callback.message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Admin analytics failed: {str(exc)[:200]}")
+        await callback.message.answer(
+            "⚠️ Не удалось загрузить аналитику. Проверь логи бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
     await callback.answer()
 
 
@@ -3291,27 +3382,21 @@ async def admin_stats(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
         await message.answer("⛔ Эта команда доступна только администратору.")
         return
-
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute("SELECT COUNT(*) FROM users")
-        users_count = (await cursor.fetchone())[0]
-        cursor = await db.execute(
-            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL "
-            "AND subscription_until > ?",
-            (datetime.now(timezone.utc).isoformat(),)
+    try:
+        data = await collect_admin_analytics()
+        await message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
         )
-        active_count = (await cursor.fetchone())[0]
-        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
-        referral_balance = (await cursor.fetchone())[0]
-
-    await message.answer(
-        "📊 <b>Статистика KYLE VPN</b>\n\n"
-        f"👥 Всего пользователей: <b>{users_count}</b>\n"
-        f"🟢 Активных подписок: <b>{active_count}</b>\n"
-        f"💰 Старые бонусы на балансах: <b>{referral_balance} ₽</b>",
-        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
-        parse_mode="HTML"
-    )
+    except Exception as exc:
+        print(f"Admin analytics command failed: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось загрузить аналитику. Проверь логи бота.")
 
 
 async def send_subscription_reminder(user_id, subscription_until, reminder_type):
