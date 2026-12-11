@@ -21,11 +21,15 @@ from aiogram.types import (
     InlineKeyboardButton,
     BotCommand,
     LabeledPrice,
-    PreCheckoutQuery
+    PreCheckoutQuery,
+    WebAppInfo
 )
+from aiohttp import web
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+MINIAPP_API_SECRET = os.getenv("MINIAPP_API_SECRET", "")
 DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
 LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
@@ -58,7 +62,7 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
 
 def main_menu():
     # Balanced two-column grid with full-width primary actions.
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [
             InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")
@@ -78,7 +82,12 @@ def main_menu():
         ],
         [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")],
         [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
-    ])
+    ]
+    if WEBAPP_URL:
+        rows.insert(0, [InlineKeyboardButton(
+            text="🚀 Открыть KYLE VPN", web_app=WebAppInfo(url=WEBAPP_URL)
+        )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def shop_menu():
@@ -2924,11 +2933,149 @@ async def subscription_reminder_loop():
         await asyncio.sleep(6 * 60 * 60)
 
 
+
+
+def miniapp_api_authorized(request):
+    supplied = request.headers.get("X-Kyle-Internal-Token", "")
+    return bool(MINIAPP_API_SECRET) and secrets.compare_digest(
+        supplied, MINIAPP_API_SECRET
+    )
+
+
+def miniapp_parse_tg_id(request):
+    try:
+        tg_id = int(request.query.get("tg_id", ""))
+        return tg_id if tg_id > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def miniapp_api_overview(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+
+    user = await get_user(tg_id)
+    if not user:
+        return web.json_response({"error": "User not found"}, status=404)
+
+    now = datetime.now(timezone.utc)
+    subscription_until = user["subscription_until"]
+    active = False
+    days_left = 0
+    if subscription_until:
+        try:
+            expiry = datetime.fromisoformat(subscription_until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            active = expiry > now
+            if active:
+                days_left = max(0, int((expiry - now).total_seconds() + 86399) // 86400)
+        except (TypeError, ValueError):
+            pass
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM payments "
+            "WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL AND currency = 'RUB'",
+            (tg_id,)
+        )
+        digital_spend = int((await cursor.fetchone())[0] or 0) / 100
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            (tg_id,)
+        )
+        manual_spend = int((await cursor.fetchone())[0] or 0)
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (tg_id,)
+        )
+        referral_count = int((await cursor.fetchone())[0] or 0)
+
+    lifetime_spend = digital_spend + manual_spend
+    ranks = [
+        (0, "Бронза", 500),
+        (500, "Серебро", 1500),
+        (1500, "Золото", 3000),
+        (3000, "Алмаз", 5000),
+        (5000, "Легенда", None),
+    ]
+    rank_index = max(
+        i for i, (threshold, _, _) in enumerate(ranks)
+        if lifetime_spend >= threshold
+    )
+    rank_threshold, rank_name, next_threshold = ranks[rank_index]
+    rank_progress = 100 if next_threshold is None else min(
+        100,
+        max(0, int((lifetime_spend - rank_threshold) /
+                   (next_threshold - rank_threshold) * 100))
+    )
+
+    return web.json_response({
+        "user": {
+            "id": tg_id,
+            "first_name": user["first_name"] or "",
+            "username": user["username"] or ""
+        },
+        "subscription": {
+            "active": active,
+            "until": subscription_until,
+            "days_left": days_left,
+            "trial_used": bool(user["trial_used"]),
+            "vpn_disabled": bool(user["vpn_disabled"] or 0)
+        },
+        "balance": int(user["balance"] or 0),
+        "rank": {
+            "name": rank_name,
+            "lifetime_spend": round(lifetime_spend, 2),
+            "progress": rank_progress,
+            "next_threshold": next_threshold
+        },
+        "referral_count": referral_count,
+        "wheel": {
+            "free_available": False,
+            "paid_spin_price": 10,
+            "enabled": False
+        },
+        "read_only": True
+    })
+
+
+async def miniapp_api_history(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+    if not await get_user(tg_id):
+        return web.json_response({"error": "User not found"}, status=404)
+    # The current production database has no bonus transaction ledger yet.
+    return web.json_response({"transactions": [], "read_only": True})
+
+
+async def start_miniapp_api():
+    app = web.Application(client_max_size=16 * 1024)
+    app.router.add_get("/health", lambda request: web.json_response({"ok": True}))
+    app.router.add_get("/miniapp/overview", miniapp_api_overview)
+    app.router.add_get("/miniapp/history", miniapp_api_history)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", "8080"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"KYLE VPN read-only Mini App API listening on port {port}")
+    return runner
+
+
 async def main():
     if not TOKEN:
         raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
 
     await init_db()
+    api_runner = await start_miniapp_api()
 
     await bot.set_my_commands([
         BotCommand(command="start", description="Главное меню"),
@@ -2957,6 +3104,7 @@ async def main():
             await reminder_task
         except asyncio.CancelledError:
             pass
+        await api_runner.cleanup()
 
 
 if __name__ == "__main__":
