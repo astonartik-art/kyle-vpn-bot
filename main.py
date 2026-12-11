@@ -714,6 +714,15 @@ async def grant_renewal_authorization(tg_id):
     return True
 
 
+async def clear_renewal_authorization(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "DELETE FROM renewal_authorizations WHERE tg_id = ?",
+            (tg_id,)
+        )
+        await db.commit()
+
+
 async def get_subscription_renewal_block_reason(tg_id):
     user = await get_user(tg_id)
     subscription_until = user["subscription_until"] if user else None
@@ -740,7 +749,7 @@ async def renewal_force_yes(callback: CallbackQuery):
         "✅ <b>ДОСРОЧНОЕ ПРОДЛЕНИЕ РАЗРЕШЕНО</b>\n"
         "━━━━━━━━━━━━━\n"
         "Выбери тариф — его срок добавится к текущей дате окончания подписки.\n"
-        "Разрешение действует 7 дней и сбросится после изменения срока подписки.",
+        "Разрешение действует, пока ты находишься в меню покупки. При выходе потребуется подтвердить досрочное продление снова.",
         reply_markup=shop_menu(),
         parse_mode="HTML"
     )
@@ -1093,6 +1102,7 @@ async def information_menu(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
+    await clear_renewal_authorization(callback.from_user.id)
     await callback.message.edit_text(
         main_menu_text(),
         reply_markup=main_menu(),
@@ -2015,6 +2025,7 @@ async def show_referral(event):
 
 @dp.callback_query(F.data == "gifts_bonus")
 async def gifts_bonus(callback: CallbackQuery):
+    await clear_renewal_authorization(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
