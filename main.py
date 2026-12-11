@@ -3135,10 +3135,14 @@ async def regular_buy(callback: CallbackQuery):
         await db.commit()
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
-        [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{order_id}")],
-        [InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"order_cancel_{order_id}")],
-        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+        [
+            InlineKeyboardButton(text="💬 Поддержка", url="https://t.me/denisabi"),
+            InlineKeyboardButton(text="✅ Оплатил", callback_data=f"order_report_{order_id}")
+        ],
+        [
+            InlineKeyboardButton(text="❌ Отмена", callback_data=f"order_cancel_{order_id}"),
+            InlineKeyboardButton(text="🏠 Меню", callback_data="home")
+        ]
     ])
     await callback.message.edit_text(
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
