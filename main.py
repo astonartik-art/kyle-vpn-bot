@@ -67,6 +67,7 @@ def main_menu():
             InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Пробный доступ", callback_data="trial")
         ],
+        [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
         [
             InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
@@ -244,6 +245,29 @@ async def init_db():
         """)
 
         await db.execute("""
+            CREATE TABLE IF NOT EXISTS gift_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL UNIQUE,
+                buyer_tg_id INTEGER NOT NULL,
+                tariff_key TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                payment_method TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending_payment',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at TEXT,
+                redeemed_by INTEGER,
+                redeemed_at TEXT
+            )
+        """)
+
+        manual_columns_cursor = await db.execute("PRAGMA table_info(manual_orders)")
+        manual_columns = {row[1] for row in await manual_columns_cursor.fetchall()}
+        if "order_type" not in manual_columns:
+            await db.execute("ALTER TABLE manual_orders ADD COLUMN order_type TEXT NOT NULL DEFAULT 'subscription'")
+        if "gift_order_id" not in manual_columns:
+            await db.execute("ALTER TABLE manual_orders ADD COLUMN gift_order_id INTEGER")
+
+        await db.execute("""
             CREATE TABLE IF NOT EXISTS bonus_transactions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 tg_id INTEGER NOT NULL,
@@ -399,6 +423,18 @@ def format_date(value):
         return dt.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
     except (ValueError, TypeError):
         return "Неизвестно"
+
+
+async def make_gift_link(code):
+    me = await bot.get_me()
+    return f"https://t.me/{me.username}?start=gift_{code}"
+
+
+def gift_share_keyboard(link):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📤 Отправить подарок другу", url=f"https://t.me/share/url?url={quote(link, safe='')}&text=Тебе подарок от KYLE VPN!")],
+        [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+    ])
 
 
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
@@ -586,11 +622,14 @@ async def start(message: Message):
 
     parts = (message.text or "").split(maxsplit=1)
 
+    gift_code = None
     if len(parts) > 1 and parts[1].startswith("ref_"):
         try:
             referrer_id = int(parts[1][4:])
         except ValueError:
             pass
+    elif len(parts) > 1 and parts[1].startswith("gift_"):
+        gift_code = parts[1][5:]
 
     rewarded = await register_user(
         message.from_user,
@@ -601,6 +640,27 @@ async def start(message: Message):
 
     if rewarded:
         welcome += "\n\n🎉 Твой друг пригласил тебя в KYLE VPN!"
+
+    if gift_code:
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute(
+                "SELECT tariff_key, status FROM gift_orders WHERE code = ?",
+                (gift_code,)
+            )
+            gift = await cursor.fetchone()
+        if gift and gift[1] == "available":
+            tariff = TARIFFS.get(gift[0], {})
+            await message.answer(
+                "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
+                "Нажми кнопку ниже, чтобы забрать подарок и активировать доступ.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")]
+                ]),
+                parse_mode="HTML"
+            )
+            return
 
     await message.answer(
         welcome,
@@ -1240,6 +1300,269 @@ async def trial(callback: CallbackQuery):
     )
     await callback.answer("Пробный период активирован!")
 
+
+@dp.callback_query(F.data == "gift_shop")
+async def gift_shop(callback: CallbackQuery):
+    rows = []
+    items = list(TARIFFS.items())
+    for index in range(0, len(items), 2):
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🎁 {tariff['name']} · {tariff['price']} ₽",
+                callback_data=f"gift_buy_{key}"
+            )
+            for key, tariff in items[index:index + 2]
+        ])
+    rows.append([InlineKeyboardButton(text="⬅️ Назад", callback_data="home")])
+    await callback.message.edit_text(
+        "🎁 <b>ПОДАРОЧНАЯ ПОДПИСКА KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Выбери срок, который хочешь подарить другу.\n"
+        "После оплаты бот выдаст персональную ссылку для отправки.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_buy_"))
+async def gift_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    user = await get_user(callback.from_user.id)
+    balance = int(user["balance"] or 0) if user else 0
+    await callback.message.edit_text(
+        "🎁 <b>ОФОРМЛЕНИЕ ПОДАРКА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\n"
+        f"💳 Стоимость: <b>{tariff['price']} ₽</b>\n"
+        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+        "Выбери способ оплаты:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")],
+            [InlineKeyboardButton(text="💳 Обычная оплата", callback_data=f"gift_regular_buy_{key}")],
+            [InlineKeyboardButton(text="⬅️ К выбору тарифа", callback_data="gift_shop")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_bonus_buy_"))
+async def gift_bonus_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_bonus_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    await save_user(callback.from_user)
+    code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
+    now = datetime.now(timezone.utc)
+    expires_at = (now + timedelta(days=30)).isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "SELECT balance FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        balance = int(row[0] or 0) if row else 0
+        if balance < tariff["price"]:
+            await db.rollback()
+            await callback.answer(
+                f"Недостаточно бонусов: {balance} ₽ из {tariff['price']} ₽.",
+                show_alert=True
+            )
+            return
+        cursor = await db.execute(
+            "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
+            (tariff["price"], callback.from_user.id, tariff["price"])
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Не удалось списать бонусы. Попробуй ещё раз.", show_alert=True)
+            return
+        await db.execute(
+            "INSERT INTO gift_orders (code, buyer_tg_id, tariff_key, amount, payment_method, status, expires_at) "
+            "VALUES (?, ?, ?, ?, 'bonus', 'available', ?)",
+            (code, callback.from_user.id, key, tariff["price"], expires_at)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (callback.from_user.id, -tariff["price"], f"Покупка подарка KYLE VPN · {tariff['name']}")
+        )
+        await db.commit()
+    link = await make_gift_link(code)
+    await callback.message.edit_text(
+        "🎉 <b>ПОДАРОК ГОТОВ!</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"📦 Подписка: <b>{tariff['name']}</b>\n"
+        f"💸 Списано: <b>{tariff['price']} ₽</b> бонусами\n"
+        "⏳ Ссылка действует 30 дней.\n\n"
+        f"🔗 <code>{escape(link)}</code>\n\n"
+        "Перешли ссылку другу. Он откроет бота и нажмёт «Активировать подарок».",
+        reply_markup=gift_share_keyboard(link),
+        parse_mode="HTML"
+    )
+    await callback.answer("Подарок создан!")
+
+
+@dp.callback_query(F.data.startswith("gift_regular_buy_"))
+async def gift_regular_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_regular_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    await save_user(callback.from_user)
+    code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "INSERT INTO gift_orders (code, buyer_tg_id, tariff_key, amount, payment_method, status) "
+            "VALUES (?, ?, ?, ?, 'manual', 'pending_payment')",
+            (code, callback.from_user.id, key, tariff["price"])
+        )
+        gift_id = cursor.lastrowid
+        cursor = await db.execute(
+            "INSERT INTO manual_orders (tg_id, tariff_key, amount, status, order_type, gift_order_id) "
+            "VALUES (?, ?, ?, 'awaiting_payment', 'gift', ?)",
+            (callback.from_user.id, key, tariff["price"], gift_id)
+        )
+        manual_id = cursor.lastrowid
+        await db.commit()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
+        [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")],
+        [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"gift_buy_{key}")],
+        [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+    ])
+    await callback.message.edit_text(
+        "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\n"
+        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
+        f"🧾 Заявка: <code>#{manual_id}</code>\n\n"
+        "Для обычной оплаты напиши в поддержку. После фактической проверки перевода "
+        "бот автоматически пришлёт тебе готовую ссылку на подарок.",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer("Заявка на подарок создана.")
+
+
+@dp.callback_query(F.data.startswith("gift_redeem_"))
+async def gift_redeem(callback: CallbackQuery):
+    code = callback.data.replace("gift_redeem_", "")
+    await save_user(callback.from_user)
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute("SELECT * FROM gift_orders WHERE code = ?", (code,))
+        gift = await cursor.fetchone()
+        if not gift or gift["status"] != "available":
+            await db.rollback()
+            await callback.answer("Этот подарок недоступен или уже активирован.", show_alert=True)
+            return
+        if gift["expires_at"]:
+            try:
+                expiry = datetime.fromisoformat(gift["expires_at"])
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                if expiry <= now:
+                    await db.execute("UPDATE gift_orders SET status = 'expired' WHERE id = ?", (gift["id"],))
+                    await db.commit()
+                    await callback.answer("Срок действия подарка истёк.", show_alert=True)
+                    return
+            except ValueError:
+                await db.rollback()
+                await callback.answer("Не удалось проверить срок подарка. Напиши в поддержку.", show_alert=True)
+                return
+        tariff = TARIFFS.get(gift["tariff_key"])
+        if not tariff:
+            await db.rollback()
+            await callback.answer("Тариф подарка не найден. Напиши в поддержку.", show_alert=True)
+            return
+        cursor = await db.execute(
+            "UPDATE gift_orders SET status = 'redeeming', redeemed_by = ? WHERE id = ? AND status = 'available'",
+            (callback.from_user.id, gift["id"])
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Подарок уже забрали.", show_alert=True)
+            return
+        await db.commit()
+
+    try:
+        recipient = await get_user(callback.from_user.id)
+        start_at = now
+        if recipient and recipient["subscription_until"]:
+            try:
+                current_end = datetime.fromisoformat(recipient["subscription_until"])
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                if current_end > now:
+                    start_at = current_end
+            except ValueError:
+                pass
+        end = start_at + timedelta(days=tariff["days"])
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND status = 'redeeming' AND redeemed_by = ?",
+                (gift["id"], callback.from_user.id)
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                raise RuntimeError("Статус подарка изменился во время активации")
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), callback.from_user.id)
+            )
+            await db.commit()
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE gift_orders SET status = 'available', redeemed_by = NULL "
+                "WHERE id = ? AND status = 'redeeming' AND redeemed_by = ?",
+                (gift["id"], callback.from_user.id)
+            )
+            await db.commit()
+        print(f"Gift redemption failed for gift {gift['id']}: {str(exc)[:220]}")
+        await callback.answer("Не удалось активировать VPN. Подарок сохранён, попробуй ещё раз.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        "🎉 <b>ПОДАРОК УСПЕШНО АКТИВИРОВАН!</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"📦 Подписка: <b>{tariff['name']}</b>\n"
+        f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
+        "🔗 <b>Твоя ссылка для Happ:</b>\n"
+        f"<code>{escape(vpn_link)}</code>",
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
+        ]]),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            gift["buyer_tg_id"],
+            f"🎁 Твой подарок KYLE VPN активирован!\n"
+            f"Получатель: <code>{callback.from_user.id}</code>\n"
+            f"Тариф: <b>{escape(tariff['name'])}</b>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Gift buyer notification failed: {str(exc)[:160]}")
+    await callback.answer("Подарок активирован!")
+
+
 @dp.callback_query(F.data.startswith("buy_"))
 async def buy(callback: CallbackQuery):
     key = callback.data.replace("buy_", "")
@@ -1533,6 +1856,11 @@ async def admin_reject_manual_order(callback: CallbackQuery):
             """,
             (order_id,)
         )
+        if order["order_type"] == "gift" and order["gift_order_id"]:
+            await db.execute(
+                "UPDATE gift_orders SET status = 'rejected' WHERE id = ? AND status = 'pending_payment'",
+                (order["gift_order_id"],)
+            )
         await db.commit()
 
     try:
@@ -1600,6 +1928,59 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             )
             await db.commit()
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    if order["order_type"] == "gift":
+        now = datetime.now(timezone.utc)
+        gift_expiry = (now + timedelta(days=30)).isoformat()
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'available', expires_at = ? "
+                "WHERE id = ? AND status = 'pending_payment'",
+                (gift_expiry, order["gift_order_id"])
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                await callback.answer("Подарочный заказ не найден или уже обработан.", show_alert=True)
+                return
+            await db.execute(
+                "UPDATE manual_orders SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND status = 'processing'",
+                (order_id,)
+            )
+            await db.commit()
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute(
+                "SELECT code FROM gift_orders WHERE id = ?",
+                (order["gift_order_id"],)
+            )
+            gift_row = await cursor.fetchone()
+        link = await make_gift_link(gift_row[0])
+        try:
+            await bot.send_message(
+                order["tg_id"],
+                "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — ПОДАРОК ГОТОВ!</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"📦 Тариф: <b>{escape(tariff['name'])}</b>\n"
+                "⏳ Ссылка действует 30 дней.\n\n"
+                f"🔗 <code>{escape(link)}</code>\n\n"
+                "Перешли ссылку другу. Он нажмёт «Активировать подарок», и VPN подключится автоматически.",
+                reply_markup=gift_share_keyboard(link),
+                parse_mode="HTML"
+            )
+        except Exception as exc:
+            print(f"Could not send gift link for manual order {order_id}: {str(exc)[:180]}")
+        await callback.message.edit_text(
+            "✅ <b>ОПЛАТА ПОДАРКА ПОДТВЕРЖДЕНА</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"Заявка: <code>#{order_id}</code>\n"
+            f"Покупатель: <code>{order['tg_id']}</code>\n"
+            f"Тариф: <b>{escape(tariff['name'])}</b>\n"
+            "Готовая ссылка отправлена покупателю.",
+            parse_mode="HTML"
+        )
+        await callback.answer("Подарок создан и отправлен покупателю.")
         return
 
     try:
