@@ -1188,7 +1188,7 @@ async def home(callback: CallbackQuery):
     )
     await callback.message.edit_text(
         main_menu_text(),
-        reply_markup=main_menu(),
+        reply_markup=None,
         parse_mode="HTML"
     )
     await callback.answer()
