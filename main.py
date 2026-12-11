@@ -1098,6 +1098,151 @@ async def admin_give_bonus(message: Message):
         print(f"Could not notify bonus recipient {target_id}: {str(exc)[:200]}")
 
 
+@dp.message(Command("referral_reward"))
+async def admin_recover_referral_reward(message: Message):
+    """Восстанавливает пропущенные +20 ₽ за первую денежную покупку приглашённого."""
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "🎁 <b>Восстановление реферальной награды</b>\\n\\n"
+            "Использование: <code>/referral_reward TELEGRAM_ID_ДРУГА</code>\\n"
+            "Команда проверит подтверждённую денежную покупку и начислит пригласившему "
+            "+20 ₽, только если награда ещё не выдавалась.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        invitee_id = int(parts[1])
+        if invitee_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("❌ Укажи корректный Telegram ID приглашённого.")
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT referred_by FROM users WHERE tg_id = ?",
+                (invitee_id,)
+            )
+            invitee = await cursor.fetchone()
+            if not invitee or not invitee[0] or int(invitee[0]) == invitee_id:
+                await db.rollback()
+                await message.answer("❌ Пользователь не найден или у него нет пригласившего.")
+                return
+
+            referrer_id = int(invitee[0])
+            cursor = await db.execute(
+                """
+                SELECT
+                    EXISTS(
+                        SELECT 1 FROM payments
+                        WHERE tg_id = ? AND status = 'paid'
+                    )
+                    OR EXISTS(
+                        SELECT 1 FROM manual_orders
+                        WHERE tg_id = ? AND status = 'paid'
+                          AND order_type = 'subscription'
+                    )
+                """,
+                (invitee_id, invitee_id)
+            )
+            has_cash_purchase = bool((await cursor.fetchone())[0])
+            if not has_cash_purchase:
+                await db.rollback()
+                await message.answer(
+                    "❌ Не найдена подтверждённая денежная покупка. "
+                    "Подарочные заказы и покупки за бонусный баланс не учитываются."
+                )
+                return
+
+            cursor = await db.execute(
+                "SELECT amount FROM referral_purchase_rewards WHERE invitee_tg_id = ?",
+                (invitee_id,)
+            )
+            reward_row = await cursor.fetchone()
+            if reward_row and int(reward_row[0] or 0) >= 20:
+                await db.rollback()
+                await message.answer("ℹ️ Награда +20 ₽ за этого пользователя уже была начислена.")
+                return
+
+            if reward_row:
+                await db.execute(
+                    """
+                    UPDATE referral_purchase_rewards
+                    SET referrer_tg_id = ?, amount = 20, created_at = CURRENT_TIMESTAMP
+                    WHERE invitee_tg_id = ? AND amount = 0
+                    """,
+                    (referrer_id, invitee_id)
+                )
+                cursor = await db.execute("SELECT changes()")
+                if int((await cursor.fetchone())[0]) != 1:
+                    await db.rollback()
+                    await message.answer("⚠️ Запись награды изменилась. Повтори проверку.")
+                    return
+            else:
+                await db.execute(
+                    """
+                    INSERT INTO referral_purchase_rewards
+                        (invitee_tg_id, referrer_tg_id, amount)
+                    VALUES (?, ?, 20)
+                    """,
+                    (invitee_id, referrer_id)
+                )
+
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + 20 WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            await db.execute(
+                """
+                INSERT INTO bonus_transactions (tg_id, amount, reason)
+                VALUES (?, 20, ?)
+                """,
+                (referrer_id, f"Восстановление награды за первую покупку приглашённого {invitee_id}")
+            )
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            balance_row = await cursor.fetchone()
+            if not balance_row:
+                await db.rollback()
+                await message.answer("❌ Пригласивший не найден. Начисление отменено.")
+                return
+            new_balance = int(balance_row[0] or 0)
+            await db.commit()
+    except Exception as exc:
+        print(f"Referral reward recovery failed for invitee {invitee_id}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось восстановить награду. Проверь логи Railway.")
+        return
+
+    await message.answer(
+        "✅ <b>Реферальная награда восстановлена!</b>\\n"
+        f"👤 Пригласивший: <code>{referrer_id}</code>\\n"
+        f"👥 Покупатель: <code>{invitee_id}</code>\\n"
+        "➕ Начислено: <b>+20 ₽</b>\\n"
+        f"💰 Новый баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            referrer_id,
+            "💸 <b>Тебе восстановлена награда за первую покупку друга!</b>\\n"
+            "🎉 Начислено: <b>+20 ₽</b>\\n"
+            f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Referral reward recovery notification failed for {referrer_id}: {str(exc)[:200]}")
+
+
 @dp.message(Command("promo"))
 async def redeem_promo(message: Message):
     parts = (message.text or "").split(maxsplit=1)
