@@ -2129,11 +2129,13 @@ async def show_referral(event):
         f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="📤 Поделиться",
-            url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
-        )],
-        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        [
+            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus"),
+            InlineKeyboardButton(
+                text="📤 Поделиться",
+                url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
+            )
+        ]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
