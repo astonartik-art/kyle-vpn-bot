@@ -1080,12 +1080,6 @@ async def track_outgoing_messages(make_request, bot_instance, method):
 async def start(message: Message):
     # Remove old bot screens first, then remove the /start/Start trigger itself.
     await cleanup_previous_bot_messages(message.chat.id)
-    # Restore the persistent bottom keyboard immediately after chat cleanup.
-    await bot.send_message(
-        chat_id=message.chat.id,
-        text="\u2063",
-        reply_markup=persistent_bottom_keyboard()
-    )
     try:
         await message.delete()
     except Exception as exc:
@@ -1146,11 +1140,6 @@ async def start(message: Message):
 async def start_from_button(callback: CallbackQuery):
     await callback.answer("Обновляю главное меню…")
     await cleanup_previous_bot_messages(callback.message.chat.id)
-    await bot.send_message(
-        chat_id=callback.message.chat.id,
-        text="\u2063",
-        reply_markup=persistent_bottom_keyboard()
-    )
     await register_user(callback.from_user)
     welcome = main_menu_text()
     await callback.message.answer(
