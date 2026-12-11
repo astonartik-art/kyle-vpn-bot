@@ -67,6 +67,7 @@ def main_menu():
             InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile"),
             InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
         ],
+        [InlineKeyboardButton(text="⚡ Проверить соединение", callback_data="vpn_speed_test")],
         [InlineKeyboardButton(text="👥 Пригласить друга  ·  +1 день", callback_data="referral")],
         [
             InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
@@ -2105,6 +2106,68 @@ async def ai_support_message(message: Message):
     await message.answer(
         answer,
         reply_markup=ai_support_keyboard(),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "vpn_speed_test")
+async def vpn_speed_test(callback: CallbackQuery):
+    """Проверяет доступность VPN-порта и задержку TCP-подключения с сервера бота."""
+    await callback.answer("Проверяю соединение…")
+    status_message = await callback.message.answer(
+        "⚡ <b>ПРОВЕРКА VPN-СОЕДИНЕНИЯ</b>\n"
+        "Проверяю доступность VPN-сервера и время отклика…",
+        parse_mode="HTML"
+    )
+
+    try:
+        inbound = await xui_get_inbound()
+        port = int(inbound.get("port") or 0)
+        if not port:
+            raise RuntimeError("У VPN-сервера не найден порт подключения")
+
+        started = asyncio.get_running_loop().time()
+        reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(XUI_SERVER_ADDRESS, port),
+            timeout=5
+        )
+        latency_ms = round((asyncio.get_running_loop().time() - started) * 1000)
+        writer.close()
+        await writer.wait_closed()
+
+        if latency_ms < 100:
+            quality = "🟢 Отличный отклик"
+        elif latency_ms < 250:
+            quality = "🟡 Нормальный отклик"
+        else:
+            quality = "🟠 Высокая задержка"
+
+        result_text = (
+            "⚡ <b>РЕЗУЛЬТАТ ПРОВЕРКИ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🟢 VPN-сервер доступен\n"
+            f"📡 Время TCP-отклика: <b>{latency_ms} мс</b>\n"
+            f"📍 Сервер: <code>{escape(XUI_SERVER_ADDRESS)}</code>\n"
+            f"🔌 Порт: <code>{port}</code>\n"
+            f"{quality}\n\n"
+            "<i>Это проверка доступности сервера из бота, а не измерение "
+            "скорости интернета на твоём устройстве через VPN.</i>"
+        )
+    except asyncio.TimeoutError:
+        result_text = (
+            "🔴 <b>VPN-сервер не ответил за 5 секунд.</b>\n"
+            "Возможно, сервер или порт временно недоступен. Попробуй позже."
+        )
+    except Exception as exc:
+        print(f"VPN connectivity test failed: {str(exc)[:200]}")
+        result_text = (
+            "⚠️ <b>Не удалось проверить VPN-сервер.</b>\n"
+            "Проверь подключение позже или напиши в поддержку."
+        )
+
+    await status_message.edit_text(
+        result_text,
+        reply_markup=navigation_menu(back_callback="home"),
         parse_mode="HTML"
     )
 
