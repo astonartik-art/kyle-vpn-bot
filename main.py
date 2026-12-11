@@ -1501,13 +1501,10 @@ async def my_gifts(callback: CallbackQuery):
             "━━━━━━━━━━━━━━━━━━\n"
             "Здесь будут отображаться подарочные подписки, которые ты оформил.\n\n"
             "Пока подарков нет — самое время порадовать друга!",
-            reply_markup=navigation_menu(
-                back_callback="gifts_bonus",
-                back_text="⬅️ Подарки и бонусы",
-                extra_rows=[[
-                    InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")
-                ]]
-            ),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
+                [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+            ]),
             parse_mode="HTML"
         )
         await callback.answer()
@@ -1573,11 +1570,10 @@ async def my_gifts(callback: CallbackQuery):
     rows.append([InlineKeyboardButton(text="🎁 Подарить ещё", callback_data="gift_shop")])
     await callback.message.edit_text(
         "\n".join(lines),
-        reply_markup=navigation_menu(
-            back_callback="gifts_bonus",
-            back_text="⬅️ Подарки и бонусы",
-            extra_rows=rows
-        ),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            *rows,
+            [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        ]),
         parse_mode="HTML"
     )
     await callback.answer()
