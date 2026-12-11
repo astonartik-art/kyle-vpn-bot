@@ -43,7 +43,7 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "STANDARD · 1 месяц", "price": 99, "old_price": 149, "stars": 100, "days": 30},
+    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 100, "days": 30},
     "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 187, "days": 60},
     "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 270, "days": 90},
     "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 335, "days": 120},
@@ -130,16 +130,10 @@ def main_menu_text():
 
 
 def tariff_price_html(tariff):
-    old_price = tariff.get('old_price')
-    if old_price and old_price > tariff['price']:
-        return '<s>' + str(old_price) + ' ₽</s> <b>' + str(tariff['price']) + ' ₽</b>'
     return '<b>' + str(tariff['price']) + ' ₽</b>'
 
 def tariff_button_price(tariff):
-    old_price = tariff.get('old_price')
-    if old_price and old_price > tariff['price']:
-        return '¹̶⁴̶⁹̶₽  →  ' + str(tariff['price']) + '₽'
-    return str(tariff['price']) + '₽'
+    return str(tariff['price']) + '₽ 🏷️'
 
 def shop_menu():
     short_names = {
