@@ -303,6 +303,11 @@ async def init_db():
             )
         """)
 
+        payment_columns_cursor = await db.execute("PRAGMA table_info(payments)")
+        payment_columns = {row[1] for row in await payment_columns_cursor.fetchall()}
+        if "order_type" not in payment_columns:
+            await db.execute("ALTER TABLE payments ADD COLUMN order_type TEXT NOT NULL DEFAULT 'subscription'")
+
         await db.execute("""
             CREATE TABLE IF NOT EXISTS manual_orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2266,6 +2271,7 @@ async def gift_buy(callback: CallbackQuery):
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"gift_stars_buy_{key}")],
             [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")],
             [InlineKeyboardButton(text="💳 Обычная оплата", callback_data=f"gift_regular_buy_{key}")],
             [InlineKeyboardButton(text="⬅️ К выбору тарифа", callback_data="gift_shop")]
@@ -2273,6 +2279,56 @@ async def gift_buy(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_stars_buy_"))
+async def gift_stars_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_stars_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=gift_renewal_prompt_keyboard(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    await save_user(callback.from_user)
+    payload = f"kyle_gift_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status, order_type) "
+            "VALUES (?, ?, ?, ?, 'XTR', 'pending', 'gift')",
+            (payload, callback.from_user.id, key, tariff["stars"])
+        )
+        await db.commit()
+
+    try:
+        await bot.send_invoice(
+            chat_id=callback.from_user.id,
+            title=f"KYLE VPN — Подарок {tariff['name']}",
+            description=f"Подарочная подписка KYLE VPN на {tariff['days']} дней.",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"Подарок {tariff['name']}", amount=tariff["stars"])]
+        )
+        await callback.answer("Счёт на подарок в Telegram Stars отправлен.")
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE payments SET status = 'failed' WHERE payload = ? AND status = 'pending'",
+                (payload,)
+            )
+            await db.commit()
+        print(f"Gift Telegram Stars invoice failed for {callback.from_user.id}: {str(exc)[:180]}")
+        await callback.answer("Не удалось создать счёт. Попробуй ещё раз.", show_alert=True)
 
 
 @dp.callback_query(F.data.startswith("gift_bonus_buy_"))
@@ -3637,6 +3693,38 @@ async def successful_payment(message: Message):
             await db.rollback()
             await message.answer(
                 "Платёж получен, но тариф не найден. Напиши в поддержку @denisabi."
+            )
+            return
+
+        if payment["order_type"] == "gift":
+            code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
+            gift_expires_at = (now + timedelta(days=30)).isoformat()
+            await db.execute(
+                "INSERT INTO gift_orders (code, buyer_tg_id, tariff_key, amount, payment_method, status, expires_at) "
+                "VALUES (?, ?, ?, ?, 'stars', 'available', ?)",
+                (code, message.from_user.id, payment["tariff_key"], tariff["price"], gift_expires_at)
+            )
+            await db.execute(
+                "UPDATE payments SET status = 'paid', charge_id = ?, paid_at = ? "
+                "WHERE payload = ? AND status = 'pending'",
+                (charge_id, now.isoformat(), payload)
+            )
+            await db.execute(
+                "DELETE FROM renewal_authorizations WHERE tg_id = ?",
+                (message.from_user.id,)
+            )
+            await db.commit()
+            gift_link = await make_gift_link(code)
+            await message.answer(
+                "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ!</b>\n"
+                "━━━━━━━━━━━━━\n"
+                f"📦 Подписка: <b>{tariff['name']}</b>\n"
+                f"💸 Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
+                "⏳ Ссылка действует 30 дней.\n\n"
+                f"🔗 <code>{escape(gift_link)}</code>\n\n"
+                "Перешли ссылку другу — он сможет активировать подарок в боте.",
+                reply_markup=gift_share_keyboard(gift_link),
+                parse_mode="HTML"
             )
             return
 
