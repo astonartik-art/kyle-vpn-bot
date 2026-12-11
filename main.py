@@ -681,8 +681,8 @@ async def start_from_button(callback: CallbackQuery):
 @dp.callback_query(F.data == "information")
 async def information_menu(callback: CallbackQuery):
     await callback.message.edit_text(
-        "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
+        "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
         "Выбери нужный раздел:",
         reply_markup=navigation_menu(extra_rows=[
             [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
