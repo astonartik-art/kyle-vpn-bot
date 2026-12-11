@@ -64,7 +64,7 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
     rows = list(extra_rows or [])
     rows.append([
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
-        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -81,7 +81,6 @@ def main_menu():
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
 
-        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
     ]
     if WEBAPP_URL:
         rows.insert(0, [
@@ -126,7 +125,7 @@ def shop_menu():
         ])
     rows.append([
         InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
-        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -745,7 +744,7 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")
             ],
             [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
-            [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
         ]),
         parse_mode="HTML"
     )
@@ -1859,7 +1858,7 @@ async def buy(callback: CallbackQuery):
         [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")],
         [InlineKeyboardButton(text="💳 Оплатить обычным способом", callback_data=f"regular_buy_{key}")],
         [InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
-         InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
         "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
@@ -1895,7 +1894,7 @@ async def regular_buy(callback: CallbackQuery):
         [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
         [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{order_id}")],
         [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"buy_{key}")],
-        [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
@@ -2980,7 +2979,7 @@ async def connection(callback: CallbackQuery):
 
 
 @dp.message(Command("help"))
-@dp.message(F.text == "🆘 Поддержка")
+@dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
@@ -2992,11 +2991,7 @@ async def help_handler(event):
     )
     keyboard = navigation_menu(extra_rows=[
         [InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")],
-        [
-            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
-            InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")
-        ],
-        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
+        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
