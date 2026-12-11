@@ -103,20 +103,15 @@ def main_menu():
 
 
 async def send_main_menu(chat_id, text):
-    # Remove any legacy reply keyboard without sending a separate placeholder.
-    # Then attach the regular inline menu to the same message.
-    sent = await bot.send_message(
+    # Send the main menu and its inline buttons together in one API call.
+    # Do not attach ReplyKeyboardRemove here: Telegram cannot show a reply
+    # keyboard removal and an inline keyboard on the same message.
+    return await bot.send_message(
         chat_id,
         text,
-        reply_markup=ReplyKeyboardRemove(),
+        reply_markup=main_menu(),
         parse_mode="HTML"
     )
-    await bot.edit_message_reply_markup(
-        chat_id=chat_id,
-        message_id=sent.message_id,
-        reply_markup=main_menu()
-    )
-    return sent
 
 
 def main_menu_text():
