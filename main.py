@@ -90,10 +90,6 @@ def main_menu():
             InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
             InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
         ],
-        [
-            InlineKeyboardButton(text="▶️ Start", callback_data="start_button"),
-            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
-        ],
     ]
     if WEBAPP_URL:
         rows.insert(0, [
@@ -1126,17 +1122,19 @@ async def start(message: Message):
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Нажми кнопку ниже, чтобы забрать подарок и активировать доступ.",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                    [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")]
-                ]),
+                reply_markup=persistent_bottom_keyboard(),
                 parse_mode="HTML"
             )
             return
 
     await message.answer(
         welcome,
-        reply_markup=main_menu(),
+        reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
+    )
+    await message.answer(
+        "Выбери нужный раздел:",
+        reply_markup=main_menu()
     )
     
 
@@ -1148,8 +1146,12 @@ async def start_from_button(callback: CallbackQuery):
     welcome = main_menu_text()
     await callback.message.answer(
         welcome,
-        reply_markup=main_menu(),
+        reply_markup=persistent_bottom_keyboard(),
         parse_mode="HTML"
+    )
+    await callback.message.answer(
+        "Выбери нужный раздел:",
+        reply_markup=main_menu()
     )
 
 
