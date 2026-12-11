@@ -2322,7 +2322,7 @@ async def buy(callback: CallbackQuery):
     balance = int(user["balance"] or 0) if user else 0
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")],
-        [InlineKeyboardButton(text="💳 Оплатить обычным способом", callback_data=f"regular_buy_{key}")],
+        [InlineKeyboardButton(text="💳 Оплатить переводом", callback_data=f"regular_buy_{key}")],
         [InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
          InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
@@ -2368,9 +2368,11 @@ async def regular_buy(callback: CallbackQuery):
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 К оплате: {tariff_price_html(tariff)}\n"
         f"🧾 Номер заявки: <code>#{order_id}</code>\n\n"
-        "⚠️ Сейчас наблюдаются временные технические трудности на стороне платежей. "
-        "Для оплаты напиши в службу поддержки. После перевода нажми «Я оплатил» — "
-        "мы проверим поступление средств и после подтверждения выдадим VPN-доступ.",
+        "После перевода нажми «Я оплатил» — "
+        "мы проверим поступление средств и после подтверждения выдадим VPN-доступ.\\n\\n"
+        "<b>Реквизиты для оплаты:</b>\\n"
+        "<code>2204321425276680</code>\\n\\n"
+        "Для удобства, можете также уточнить реквизиты в поддержке💜",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
