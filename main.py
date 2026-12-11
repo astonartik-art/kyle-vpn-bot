@@ -1847,8 +1847,9 @@ async def profile(event):
     keyboard = navigation_menu(extra_rows=[
         [
             InlineKeyboardButton(text="💳 Оплаты", callback_data="payment_history"),
-            InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
+            InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
+        [InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")],
         [
             InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
@@ -1901,6 +1902,43 @@ async def payment_history(callback: CallbackQuery):
             )
         if len(items) > 10:
             lines.append(f"\nПоказаны последние 10 из {len(items)} оплат.")
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Вернуться в кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "bonus_history")
+async def bonus_history(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (callback.from_user.id,)
+        )
+        rows = await cursor.fetchall()
+
+    user = await get_user(callback.from_user.id)
+    balance = int(user["balance"] or 0) if user else 0
+    lines = [
+        "💰 <b>ИСТОРИЯ БОНУСНОГО БАЛАНСА</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"Текущий баланс: <b>{balance} ₽</b>",
+    ]
+    if not rows:
+        lines.append("\nОпераций пока нет.")
+    else:
+        for amount, reason, created_at in rows:
+            sign = "+" if amount > 0 else ""
+            lines.append(
+                f"\n• <b>{sign}{amount} ₽</b> — {escape(reason)}"
+                f"\n  📅 {format_date(created_at)}"
+            )
 
     await callback.message.edit_text(
         "\n".join(lines),
