@@ -3190,11 +3190,21 @@ async def profile(event):
 
     lifetime_spend = digital_spend + manual_spend
     ranks = [
-        (0, "🥉 БРОНЗА", 500),
-        (500, "🥈 СЕРЕБРО", 1500),
-        (1500, "🥇 ЗОЛОТО", 3000),
-        (3000, "💎 АЛМАЗ", 5000),
-        (5000, "👑 ЛЕГЕНДА", None),
+        (0, "👤 GUEST", 149),
+        (149, "⚪ STANDARD", 279),
+        (279, "🔹 COMFORT", 399),
+        (399, "🔷 OPTIMUM", 499),
+        (499, "🟦 PLUS", 599),
+        (599, "🟪 ADVANCED", 699),
+        (699, "💠 PREMIUM", 799),
+        (799, "🚀 EXPERT", 899),
+        (899, "⭐ PRO", 949),
+        (949, "🌟 VIP", 1049),
+        (1049, "🏅 MAX", 1199),
+        (1199, "🔥 ULTRA", 1399),
+        (1399, "👑 LEGEND", 1599),
+        (1599, "💎 ELITE", 1999),
+        (1999, "♾️ INFINITY", None),
     ]
     rank_index = max(i for i, (threshold, _, _) in enumerate(ranks) if lifetime_spend >= threshold)
     rank_threshold, rank_name, next_threshold = ranks[rank_index]
