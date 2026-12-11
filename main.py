@@ -21,11 +21,13 @@ from aiogram.types import (
     InlineKeyboardButton,
     BotCommand,
     LabeledPrice,
-    PreCheckoutQuery
+    PreCheckoutQuery,
+    WebAppInfo
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
 LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
@@ -58,7 +60,7 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
 
 def main_menu():
     # Compact premium-style layout. Telegram controls button colors and shapes.
-    return InlineKeyboardMarkup(inline_keyboard=[
+    rows = [
         [
             InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Пробный доступ", callback_data="trial")
@@ -80,7 +82,15 @@ def main_menu():
         ],
         [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
         [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
-    ])
+    ]
+    if WEBAPP_URL:
+        rows.insert(0, [
+            InlineKeyboardButton(
+                text="🚀 Открыть KYLE VPN",
+                web_app=WebAppInfo(url=WEBAPP_URL)
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def main_menu_text():
