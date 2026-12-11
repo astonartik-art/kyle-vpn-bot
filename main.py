@@ -30,6 +30,10 @@ DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
 LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
 REFERRAL_REWARD_DAYS = 1
+CHANNEL_BONUS_COINS = 10
+BONUS_CHANNEL_ID = int(os.getenv("BONUS_CHANNEL_ID", "-1006066552322"))
+BONUS_CHANNEL_URL = "https://t.me/+sx46WeQUd7QxYmJi"
+BONUS_CAMPAIGN = "channel_subscribe_v1"
 
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
@@ -69,6 +73,7 @@ def main_menu():
         ],
         [InlineKeyboardButton(text="⚡ Проверить VPN", callback_data="vpn_speed_test")],
         [InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral")],
+        [InlineKeyboardButton(text="🪙 KYLE COINS", callback_data="coins")],
         [
             InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info"),
             InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
@@ -166,6 +171,20 @@ async def init_db():
             await db.execute(
                 "ALTER TABLE users ADD COLUMN vpn_disabled INTEGER DEFAULT 0"
             )
+
+        if "coins" not in columns:
+            await db.execute(
+                "ALTER TABLE users ADD COLUMN coins INTEGER NOT NULL DEFAULT 0"
+            )
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS channel_bonus_claims (
+                tg_id INTEGER NOT NULL,
+                campaign TEXT NOT NULL,
+                claimed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (tg_id, campaign)
+            )
+        """)
 
         await db.execute("""
             CREATE TABLE IF NOT EXISTS subscription_reminders (
@@ -1597,6 +1616,115 @@ async def successful_payment(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
+def coins_menu():
+    rows = [
+        [InlineKeyboardButton(text="📢 Подписаться на канал", url=BONUS_CHANNEL_URL)],
+        [InlineKeyboardButton(text="✅ Проверить подписку", callback_data="coins_check")]
+    ]
+    return navigation_menu(extra_rows=rows)
+
+
+async def get_coins_balance(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(coins, 0) FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+        return int(row[0] or 0) if row else 0
+
+
+@dp.callback_query(F.data == "coins")
+async def coins_page(callback: CallbackQuery):
+    await save_user(callback.from_user)
+    balance = await get_coins_balance(callback.from_user.id)
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT 1 FROM channel_bonus_claims WHERE tg_id = ? AND campaign = ?",
+            (callback.from_user.id, BONUS_CAMPAIGN)
+        )
+        claimed = await cursor.fetchone() is not None
+
+    text = (
+        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"Твой баланс: <b>{balance} монет</b>\\n\\n"
+        + (
+            "✅ Бонус за подписку уже получен. Спасибо!"
+            if claimed else
+            f"🎁 Подпишись на наш Telegram-канал и получи <b>+{CHANNEL_BONUS_COINS} монет</b>.\\n"
+            "После подписки нажми «Проверить подписку»."
+        )
+        + "\\n\\n<i>Монеты тестовые и пока не обмениваются на деньги или дни VPN.</i>"
+    )
+    await callback.message.edit_text(
+        text,
+        reply_markup=coins_menu(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "coins_check")
+async def coins_check_subscription(callback: CallbackQuery):
+    await save_user(callback.from_user)
+    try:
+        member = await bot.get_chat_member(BONUS_CHANNEL_ID, callback.from_user.id)
+    except Exception as exc:
+        print(f"Channel membership check failed: {str(exc)[:250]}")
+        await callback.answer(
+            "Не удалось проверить подписку. Проверь, что бот — администратор канала.",
+            show_alert=True
+        )
+        return
+
+    is_member = (
+        member.status in ("member", "administrator", "creator")
+        or (member.status == "restricted" and bool(getattr(member, "is_member", False)))
+    )
+    if not is_member:
+        await callback.answer("Подписка пока не найдена. Подпишись и попробуй ещё раз.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "INSERT OR IGNORE INTO channel_bonus_claims (tg_id, campaign) VALUES (?, ?)",
+            (callback.from_user.id, BONUS_CAMPAIGN)
+        )
+        awarded = cursor.rowcount == 1
+        if awarded:
+            await db.execute(
+                "UPDATE users SET coins = COALESCE(coins, 0) + ? WHERE tg_id = ?",
+                (CHANNEL_BONUS_COINS, callback.from_user.id)
+            )
+        cursor = await db.execute(
+            "SELECT COALESCE(coins, 0) FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        balance = int(row[0] or 0) if row else 0
+        await db.commit()
+
+    message = (
+        f"🎉 Подписка подтверждена! Начислено <b>+{CHANNEL_BONUS_COINS} монет</b>."
+        if awarded else
+        "✅ Подписка подтверждена. Бонус за этот канал уже был начислен ранее."
+    )
+    await callback.message.edit_text(
+        "🪙 <b>KYLE COINS — ТЕСТОВЫЕ МОНЕТЫ</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"{message}\\n\\n"
+        f"Твой баланс: <b>{balance} монет</b>\\n\\n"
+        "<i>Монеты тестовые и пока не обмениваются на деньги или дни VPN.</i>",
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🪙 Обновить баланс", callback_data="coins")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer("Монеты начислены!" if awarded else "Бонус уже получен.")
+
 
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
