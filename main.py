@@ -123,15 +123,35 @@ def main_menu_text():
     return chr(10).join(lines)
 
 def shop_menu():
+    short_names = {
+        "STANDARD": "STD",
+        "COMFORT": "COMF",
+        "OPTIMUM": "OPT",
+        "PLUS": "PLUS",
+        "ADVANCED": "ADV",
+        "PREMIUM": "PREM",
+        "EXPERT": "EXP",
+        "PRO": "PRO",
+        "VIP": "VIP",
+        "MAX": "MAX",
+        "ULTRA": "ULTRA",
+        "LEGEND": "LEG",
+        "ELITE": "ELITE",
+        "INFINITY": "INF",
+    }
     rows = []
+    tariff_buttons = []
     for key, tariff in TARIFFS.items():
-        months = "мес."
-        rows.append([
+        name = tariff["name"].split(" · ")[0]
+        label = short_names.get(name, name[:5].upper())
+        tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"{tariff['name'].split(' · ')[0]} · {key} {months} · {tariff['price']} ₽",
+                text=f"{label} · {key}м · {tariff['price']}₽",
                 callback_data=f"buy_{key}"
             )
-        ])
+        )
+    for index in range(0, len(tariff_buttons), 2):
+        rows.append(tariff_buttons[index:index + 2])
     rows.append([
         InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
