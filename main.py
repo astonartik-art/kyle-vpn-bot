@@ -3456,22 +3456,22 @@ async def connection(callback: CallbackQuery):
                 callback.from_user.id, expiry
             )
             vpn_details = (
-                "\\n\\nНажми кнопку ниже, чтобы добавить VPN в Happ."
-                if vpn_link else f"\\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+                "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
+                if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
             )
             text = (
-                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\\n"
-                " ━━━━━━━━━━━━━ \\n"
-                "🟢 Подписка активна.\\n"
-                f"📅 Действует до: <b>{format_date(subscription)}</b>\\n"
+                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🟢 Подписка активна.\n"
+                f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
                 "📱 Лимит: до 3 одновременных IP-подключений."
                 + vpn_details
             )
         else:
             text = (
-                "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\\n"
-                " ━━━━━━━━━━━━━ \\n"
-                "🔴 Активной подписки пока нет.\\n\\n"
+                "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🔴 Активной подписки пока нет.\n\n"
                 "Выбери тариф или активируй пробный период."
             )
 
