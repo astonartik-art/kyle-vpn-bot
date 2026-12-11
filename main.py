@@ -546,6 +546,9 @@ async def notify_cashback(tg_id, cashback_amount, balance):
             f"🎁 Возвращено на бонусный баланс: <b>+{cashback_amount} ₽</b>\n"
             f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
             "Используй бонусы при следующей покупке подписки!",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+            ]]),
             parse_mode="HTML"
         )
     except Exception as exc:
