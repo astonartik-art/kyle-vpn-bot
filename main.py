@@ -43,10 +43,20 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "1 месяц", "price": 149, "stars": 100, "days": 30},
-    "3": {"name": "3 месяца", "price": 399, "stars": 270, "days": 90},
-    "6": {"name": "6 месяцев", "price": 699, "stars": 470, "days": 180},
-    "12": {"name": "12 месяцев", "price": 1199, "stars": 800, "days": 365},
+    "1": {"name": "STANDARD · 1 месяц", "price": 149, "stars": 100, "days": 30},
+    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 187, "days": 60},
+    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 270, "days": 90},
+    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 335, "days": 120},
+    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 402, "days": 150},
+    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 470, "days": 180},
+    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 536, "days": 210},
+    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 603, "days": 240},
+    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 637, "days": 270},
+    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 704, "days": 300},
+    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 800, "days": 365},
+    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 939, "days": 450},
+    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 1073, "days": 540},
+    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 1340, "days": 720},
 }
 
 
