@@ -1031,27 +1031,28 @@ async def remember_bot_message(chat_id, message_id):
 
 
 async def cleanup_previous_bot_messages(chat_id):
-    """Delete previously tracked bot messages from this private chat."""
+    """Delete tracked bot messages and retain IDs when Telegram deletion fails."""
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
             "SELECT message_id FROM bot_messages_to_cleanup WHERE chat_id = ? ORDER BY message_id",
             (int(chat_id),)
         )
         rows = await cursor.fetchall()
-        await db.execute(
-            "DELETE FROM bot_messages_to_cleanup WHERE chat_id = ?",
-            (int(chat_id),)
-        )
-        await db.commit()
 
     deleted = 0
     for (message_id,) in rows:
         try:
             await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
             deleted += 1
+            async with aiosqlite.connect(DB_NAME) as db:
+                await db.execute(
+                    "DELETE FROM bot_messages_to_cleanup WHERE chat_id = ? AND message_id = ?",
+                    (int(chat_id), int(message_id))
+                )
+                await db.commit()
         except Exception as exc:
-            # Already deleted, too old, or no longer accessible: continue cleanup.
-            print(f"Message cleanup skipped ({message_id}): {str(exc)[:120]}")
+            # Keep the ID so a later Start can retry (for example after a temporary API error).
+            print(f"Message cleanup deferred ({message_id}): {str(exc)[:120]}")
     return deleted
 
 
@@ -1183,6 +1184,12 @@ async def information_menu(callback: CallbackQuery):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
+    # Edited messages return bool from Telegram; explicitly remember their ID
+    # so the next press of the bottom Start button can remove this menu too.
+    await remember_bot_message(
+        callback.message.chat.id,
+        callback.message.message_id
+    )
     await callback.message.edit_text(
         main_menu_text(),
         reply_markup=main_menu(),
