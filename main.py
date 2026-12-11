@@ -2611,7 +2611,7 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2652,7 +2652,7 @@ async def stars_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2701,7 +2701,7 @@ async def regular_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2751,7 +2751,7 @@ async def bonus_buy(callback: CallbackQuery):
         await callback.answer("Продление пока недоступно.", show_alert=True)
         await callback.message.edit_text(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2789,7 +2789,7 @@ async def bonus_confirm(callback: CallbackQuery):
     if block_reason:
         await callback.message.answer(
             block_reason,
-            reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+            reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
             parse_mode="HTML"
         )
         return
@@ -2814,7 +2814,7 @@ async def bonus_confirm(callback: CallbackQuery):
             await db.rollback()
             await callback.message.answer(
                 renewal_block,
-                reply_markup=navigation_menu(back_callback="profile", back_text="⬅️ Назад"),
+                reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ Назад"),
                 parse_mode="HTML"
             )
             return
