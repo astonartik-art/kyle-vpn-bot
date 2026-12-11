@@ -68,6 +68,7 @@ def main_menu():
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
         [InlineKeyboardButton(text="⚡ Проверить VPN", callback_data="vpn_speed_test")],
+        [InlineKeyboardButton(text="🎡 Колесо фортуны", callback_data="wheel")],
         [InlineKeyboardButton(text="👥 Пригласить друга · +10 ₽", callback_data="referral")],
         [
             InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info"),
@@ -250,6 +251,18 @@ async def init_db():
                 completed_at TEXT
             )
         """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS wheel_spins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                spin_type TEXT NOT NULL,
+                prize INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_wheel_spins_user_type ON wheel_spins(tg_id, spin_type, id)"
+        )
 
         await db.commit()
 
@@ -1779,6 +1792,192 @@ async def successful_payment(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+
+
+
+WHEEL_PAID_SPIN_PRICE = 10
+
+
+def wheel_menu_keyboard(free_available):
+    rows = []
+    if free_available:
+        rows.append([InlineKeyboardButton(text="🎡 Крутить бесплатно", callback_data="wheel_spin_free")])
+    else:
+        rows.append([InlineKeyboardButton(text="🎡 Бесплатная попытка использована", callback_data="wheel")])
+    rows.append([InlineKeyboardButton(text="💰 Вращение за 10 ₽", callback_data="wheel_spin_paid")])
+    rows.append([
+        InlineKeyboardButton(text="📜 История выигрышей", callback_data="wheel_history"),
+        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def wheel_free_available(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+    if not row:
+        return True
+    try:
+        last_spin = datetime.fromisoformat(row[0])
+        if last_spin.tzinfo is None:
+            last_spin = last_spin.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - last_spin >= timedelta(hours=24)
+    except (TypeError, ValueError):
+        return False
+
+
+def wheel_prize():
+    # 35% — без выигрыша; остальные сектора начисляют бонусные рубли.
+    roll = secrets.randbelow(100)
+    if roll < 35:
+        return 0
+    if roll < 65:
+        return 2
+    if roll < 85:
+        return 5
+    if roll < 95:
+        return 10
+    if roll < 99:
+        return 25
+    return 50
+
+
+@dp.callback_query(F.data == "wheel")
+async def wheel_open(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+    balance = int(user["balance"] or 0)
+    free_available = await wheel_free_available(callback.from_user.id)
+    free_text = "доступно сейчас" if free_available else "будет доступно через 24 часа после прошлого бесплатного вращения"
+    await callback.message.edit_text(
+        "🎡 <b>КОЛЕСО ФОРТУНЫ KYLE VPN</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "Испытай удачу и получи бонусные рубли на свой счёт!\n\n"
+        f"🎁 Бесплатная попытка: <b>{free_text}</b>\n"
+        f"💰 Дополнительное вращение: <b>{WHEEL_PAID_SPIN_PRICE} ₽</b>\n"
+        f"👛 Твой баланс: <b>{balance} ₽</b>\n\n"
+        "<i>Выигрыш сразу зачисляется на бонусный баланс.</i>",
+        reply_markup=wheel_menu_keyboard(free_available),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+async def perform_wheel_spin(tg_id, spin_type):
+    if spin_type not in ("free", "paid"):
+        return False, "Неизвестный тип вращения.", 0, 0
+    prize = wheel_prize()
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        if spin_type == "free":
+            cursor = await db.execute(
+                "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+                (tg_id,)
+            )
+            row = await cursor.fetchone()
+            if row:
+                try:
+                    last_spin = datetime.fromisoformat(row[0])
+                    if last_spin.tzinfo is None:
+                        last_spin = last_spin.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    await db.rollback()
+                    return False, "Не удалось проверить время предыдущего вращения. Попробуй позже.", 0, 0
+                if now - last_spin < timedelta(hours=24):
+                    await db.rollback()
+                    return False, "Бесплатное вращение будет доступно через 24 часа после прошлого.", 0, 0
+        else:
+            cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+            row = await cursor.fetchone()
+            balance = int(row[0] or 0) if row else 0
+            if balance < WHEEL_PAID_SPIN_PRICE:
+                await db.rollback()
+                return False, f"Недостаточно бонусов. Нужно {WHEEL_PAID_SPIN_PRICE} ₽, на балансе {balance} ₽.", 0, balance
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) - ? WHERE tg_id = ?",
+                (WHEEL_PAID_SPIN_PRICE, tg_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (tg_id, -WHEEL_PAID_SPIN_PRICE, "Дополнительное вращение колеса фортуны")
+            )
+        if prize:
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (prize, tg_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (tg_id, prize, "Выигрыш в колесе фортуны")
+            )
+        await db.execute(
+            "INSERT INTO wheel_spins (tg_id, spin_type, prize, created_at) VALUES (?, ?, ?, ?)",
+            (tg_id, spin_type, prize, now.isoformat())
+        )
+        cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+        balance_row = await cursor.fetchone()
+        balance = int(balance_row[0] or 0) if balance_row else 0
+        await db.commit()
+    return True, "", prize, balance
+
+
+@dp.callback_query(F.data.in_({"wheel_spin_free", "wheel_spin_paid"}))
+async def wheel_spin(callback: CallbackQuery):
+    spin_type = "free" if callback.data == "wheel_spin_free" else "paid"
+    ok, error, prize, balance = await perform_wheel_spin(callback.from_user.id, spin_type)
+    if not ok:
+        await callback.answer(error, show_alert=True)
+        return
+    if prize:
+        result = f"🎉 <b>ПОЗДРАВЛЯЕМ!</b>\nТы выиграл <b>{prize} ₽</b>!"
+    else:
+        result = "🙂 В этот раз без выигрыша. Удача обязательно улыбнётся в следующий раз!"
+    free_available = await wheel_free_available(callback.from_user.id)
+    await callback.message.edit_text(
+        "🎡 <b>ТВОЁ ВРАЩЕНИЕ ЗАВЕРШЕНО!</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"{result}\n\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n"
+        + ("🎁 Бесплатное вращение уже использовано." if not free_available else "🎁 Бесплатное вращение доступно."),
+        reply_markup=wheel_menu_keyboard(free_available),
+        parse_mode="HTML"
+    )
+    await callback.answer("Готово!")
+
+
+@dp.callback_query(F.data == "wheel_history")
+async def wheel_history(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT spin_type, prize, created_at FROM wheel_spins WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (callback.from_user.id,)
+        )
+        rows = await cursor.fetchall()
+    lines = ["📜 <b>ИСТОРИЯ КОЛЕСА ФОРТУНЫ</b>", "━━━━━━━━━━━━━━━━━━"]
+    if not rows:
+        lines.append("Пока вращений не было.")
+    else:
+        for spin_type, prize, created_at in rows:
+            kind = "Бесплатное" if spin_type == "free" else "За 10 ₽"
+            result = f"+{prize} ₽" if prize else "Без выигрыша"
+            lines.append(f"\n• <b>{kind}</b> — {result}\n  📅 {format_date(created_at)}")
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🎡 К колесу", callback_data="wheel"),
+            InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
