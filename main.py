@@ -77,7 +77,8 @@ def main_menu():
             InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
             InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")
         ],
-        [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")]
+        [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
+        [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
     ])
 
 
