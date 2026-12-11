@@ -309,6 +309,8 @@ async def init_db():
             await db.execute("ALTER TABLE payments ADD COLUMN order_type TEXT NOT NULL DEFAULT 'subscription'")
         if "cancel_token" not in payment_columns:
             await db.execute("ALTER TABLE payments ADD COLUMN cancel_token TEXT")
+        if "invoice_message_id" not in payment_columns:
+            await db.execute("ALTER TABLE payments ADD COLUMN invoice_message_id INTEGER")
 
         await db.execute("""
             CREATE TABLE IF NOT EXISTS manual_orders (
@@ -2982,7 +2984,7 @@ async def stars_buy(callback: CallbackQuery):
         await db.commit()
 
     try:
-        await bot.send_invoice(
+        invoice_message = await bot.send_invoice(
             chat_id=callback.from_user.id,
             title=f"KYLE VPN — {tariff['name']}",
             description=f"Подписка KYLE VPN на {tariff['days']} дней.",
@@ -2991,6 +2993,12 @@ async def stars_buy(callback: CallbackQuery):
             currency="XTR",
             prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])]
         )
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE payments SET invoice_message_id = ? WHERE payload = ? AND tg_id = ?",
+                (invoice_message.message_id, payload, callback.from_user.id)
+            )
+            await db.commit()
         await callback.answer("Счёт в Telegram Stars отправлен.")
         try:
             await bot.send_message(
@@ -3018,7 +3026,7 @@ async def cancel_stars_order(callback: CallbackQuery):
     cancel_token = callback.data.replace("stars_cancel_", "", 1)
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
-            "SELECT payload, status FROM payments WHERE cancel_token = ? AND tg_id = ? AND currency = 'XTR'",
+            "SELECT payload, status, invoice_message_id FROM payments WHERE cancel_token = ? AND tg_id = ? AND currency = 'XTR'",
             (cancel_token, callback.from_user.id)
         )
         payment = await cursor.fetchone()
@@ -3038,18 +3046,28 @@ async def cancel_stars_order(callback: CallbackQuery):
             return
         await db.commit()
 
-    try:
-        await callback.message.edit_reply_markup(reply_markup=None)
-    except Exception:
-        pass
-    await callback.message.answer(
-        "❌ <b>ЗАКАЗ ОТМЕНЁН</b>\n"
-        "━━━━━━━━━━━━━\n"
-        "Счёт Telegram Stars отменён. Оплачивать его больше не нужно.",
-        reply_markup=navigation_menu(back_callback="shop", back_text="⬅️ К тарифам"),
+    # Remove the Telegram Stars invoice and all tracked bot screens from this checkout,
+    # including the cancellation prompt and the "Быстрые действия" message.
+    invoice_message_id = payment[2]
+    if invoice_message_id:
+        try:
+            await bot.delete_message(
+                chat_id=callback.message.chat.id,
+                message_id=int(invoice_message_id)
+            )
+        except Exception as exc:
+            print(f"Stars invoice cleanup skipped ({invoice_message_id}): {str(exc)[:140]}")
+
+    await cleanup_previous_bot_messages(callback.message.chat.id)
+    await callback.answer("Заказ отменён.")
+
+    # Show a fresh main menu instead of leaving a cancellation notice in the chat.
+    await bot.send_message(
+        chat_id=callback.message.chat.id,
+        text=main_menu_text(),
+        reply_markup=main_menu(),
         parse_mode="HTML"
     )
-    await callback.answer("Заказ отменён.")
 
 
 @dp.callback_query(F.data.startswith("regular_buy_"))
