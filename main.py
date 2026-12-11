@@ -1151,7 +1151,7 @@ async def start(message: Message):
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
-                reply_markup=persistent_bottom_keyboard(),
+                reply_markup=ReplyKeyboardRemove(),
                 parse_mode="HTML"
             )
             return
@@ -1162,21 +1162,7 @@ async def start(message: Message):
         await send_main_menu(message.chat.id, welcome)
         return
 
-    # Install the persistent bottom actions on the first /start message.
-    # Telegram cannot attach a reply keyboard and an inline keyboard to the
-    # same message, so keep the main section buttons in a separate message.
-    await bot.send_message(
-        message.chat.id,
-        welcome,
-        reply_markup=persistent_bottom_keyboard(),
-        parse_mode="HTML"
-    )
-    await bot.send_message(
-        message.chat.id,
-        "✦ <b>РАЗДЕЛЫ KYLE VPN</b>",
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
+    await send_main_menu(message.chat.id, welcome)
 
 
 @dp.callback_query(F.data == "start_button")
