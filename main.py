@@ -391,6 +391,18 @@ async def init_db():
                 completed_at TEXT
             )
         """)
+        bonus_order_columns_cursor = await db.execute("PRAGMA table_info(bonus_orders)")
+        bonus_order_columns = {row[1] for row in await bonus_order_columns_cursor.fetchall()}
+        if "source_message_id" not in bonus_order_columns:
+            await db.execute("ALTER TABLE bonus_orders ADD COLUMN source_message_id INTEGER")
+        await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_source_message "
+            "ON bonus_orders(tg_id, source_message_id) WHERE source_message_id IS NOT NULL"
+        )
+        await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_one_processing "
+            "ON bonus_orders(tg_id) WHERE status = 'processing'"
+        )
         await db.execute("""
             CREATE TABLE IF NOT EXISTS wheel_spins (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2665,20 +2677,58 @@ async def bonus_buy(callback: CallbackQuery):
     order_id = None
     balance = 0
     resumed_order = False
+    source_message_id = callback.message.message_id
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("BEGIN IMMEDIATE")
 
-        # Если предыдущая попытка оборвалась после списания, продолжаем её
-        # без повторного списания и без требования иметь остаток на балансе.
+        # Один и тот же экран оплаты не может создать два списания.
         cursor = await db.execute(
-            "SELECT id, tariff_key, amount FROM bonus_orders "
+            "SELECT id, tariff_key, status FROM bonus_orders "
+            "WHERE tg_id = ? AND source_message_id = ? LIMIT 1",
+            (callback.from_user.id, source_message_id)
+        )
+        same_screen_order = await cursor.fetchone()
+        if same_screen_order:
+            existing_id, existing_key, existing_status = same_screen_order
+            await db.rollback()
+            if existing_status == "paid":
+                await callback.message.answer(
+                    f"✅ Заказ #{existing_id} с этого экрана уже оплачен. "
+                    "Повторное списание не выполнено."
+                )
+            else:
+                await callback.message.answer(
+                    f"⏳ Заказ #{existing_id} уже обрабатывается. "
+                    "Дождись результата — повторно нажимать не нужно."
+                )
+            return
+
+        # Не запускаем параллельную выдачу доступа и не списываем повторно,
+        # пока предыдущий бонусный заказ этого пользователя обрабатывается.
+        cursor = await db.execute(
+            "SELECT id, tariff_key, amount, created_at FROM bonus_orders "
             "WHERE tg_id = ? AND status = 'processing' ORDER BY id DESC LIMIT 1",
             (callback.from_user.id,)
         )
         pending_order = await cursor.fetchone()
         if pending_order:
-            order_id = int(pending_order[0])
-            pending_key = pending_order[1]
+            pending_id, pending_key, pending_amount, pending_created_at = pending_order
+            try:
+                pending_age = (
+                    datetime.now() - datetime.strptime(
+                        pending_created_at, "%Y-%m-%d %H:%M:%S"
+                    )
+                ).total_seconds()
+            except (TypeError, ValueError):
+                pending_age = 0
+            if pending_age < 600:
+                await db.rollback()
+                await callback.message.answer(
+                    f"⏳ Заказ #{pending_id} ещё обрабатывается. "
+                    "Новое списание не выполнено. Дождись результата или обратись в поддержку."
+                )
+                return
+            order_id = int(pending_id)
             pending_tariff = TARIFFS.get(pending_key)
             if not pending_tariff:
                 await db.rollback()
@@ -2705,8 +2755,10 @@ async def bonus_buy(callback: CallbackQuery):
                 )
                 if cursor.rowcount == 1:
                     cursor = await db.execute(
-                        "INSERT INTO bonus_orders (tg_id, tariff_key, amount, status) VALUES (?, ?, ?, 'processing')",
-                        (callback.from_user.id, key, tariff["price"])
+                        "INSERT INTO bonus_orders "
+                        "(tg_id, tariff_key, amount, status, source_message_id) "
+                        "VALUES (?, ?, ?, 'processing', ?)",
+                        (callback.from_user.id, key, tariff["price"], source_message_id)
                     )
                     order_id = cursor.lastrowid
                     await db.execute(
