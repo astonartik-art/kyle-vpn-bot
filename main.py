@@ -273,6 +273,14 @@ async def init_db():
             )
         """)
         await db.execute("""
+            CREATE TABLE IF NOT EXISTS referral_purchase_rewards (
+                invitee_tg_id INTEGER PRIMARY KEY,
+                referrer_tg_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("""
             CREATE TABLE IF NOT EXISTS bonus_orders (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 tg_id INTEGER NOT NULL,
@@ -359,6 +367,59 @@ async def register_user(user, referrer_id=None):
             print(f"Referral reward notification failed for {referrer_id}: {str(exc)[:200]}")
 
     return rewarded
+
+
+async def award_referral_purchase_bonus(db, invitee_tg_id):
+    """Начисляет пригласившему +20 ₽ за первую подтверждённую денежную покупку друга."""
+    cursor = await db.execute(
+        "SELECT referred_by FROM users WHERE tg_id = ?",
+        (invitee_tg_id,)
+    )
+    row = await cursor.fetchone()
+    referrer_id = row[0] if row else None
+    if not referrer_id or referrer_id == invitee_tg_id:
+        return None
+
+    reward = 20
+    cursor = await db.execute(
+        """
+        INSERT OR IGNORE INTO referral_purchase_rewards
+            (invitee_tg_id, referrer_tg_id, amount)
+        VALUES (?, ?, ?)
+        """,
+        (invitee_tg_id, referrer_id, reward)
+    )
+    if cursor.rowcount != 1:
+        return None
+
+    await db.execute(
+        "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+        (reward, referrer_id)
+    )
+    await db.execute(
+        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+        (referrer_id, reward, f"Первая покупка приглашённого пользователя {invitee_tg_id}")
+    )
+    cursor = await db.execute(
+        "SELECT balance FROM users WHERE tg_id = ?",
+        (referrer_id,)
+    )
+    balance_row = await cursor.fetchone()
+    return referrer_id, int(balance_row[0] or 0) if balance_row else reward
+
+
+async def notify_referral_purchase_bonus(referrer_id, balance):
+    try:
+        await bot.send_message(
+            referrer_id,
+            "💸 <b>Твой друг совершил первую покупку!</b>\n"
+            "🎉 Дополнительная награда: <b>+20 ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+            "Спасибо, что помогаешь KYLE VPN расти!",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Referral purchase reward notification failed for {referrer_id}: {str(exc)[:200]}")
 
 
 async def save_user(user):
@@ -1269,6 +1330,11 @@ async def show_referral(event):
             (event.from_user.id,)
         )
         referrals_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM referral_purchase_rewards WHERE referrer_tg_id = ?",
+            (event.from_user.id,)
+        )
+        paid_referrals_count = (await cursor.fetchone())[0]
 
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
@@ -1276,10 +1342,13 @@ async def show_referral(event):
         "🎄 <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
         "❄️ ━━━━━━━━━━━━━ ❄️\n"
         "Делись праздничным настроением и получай приятные бонусы!\n\n"
-        "🎁 <b>Твоя награда:</b> +10 ₽ на бонусный баланс за каждого нового друга.\n"
-        "🔒 Бонус начисляется один раз, только когда новый пользователь впервые запускает бота по твоей ссылке.\n"
-        "💳 Накопленные рубли можно потратить на покупку VPN-тарифа.\n\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
+        "🎁 <b>Твои награды:</b>\n"
+        "• +10 ₽ — за регистрацию нового друга по твоей ссылке.\n"
+        "• +20 ₽ — когда друг впервые оплачивает собственную подписку деньгами.\n"
+        "🔒 Каждая награда начисляется только один раз. Покупки за бонусы и подарочные заказы не учитываются.\n"
+        "💳 Бонусные рубли можно потратить на покупку VPN-тарифа.\n\n"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n"
+        f"💳 Из них впервые оплатили: <b>{paid_referrals_count}</b>\n\n"
         f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -2328,16 +2397,28 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         await callback.answer("Не удалось выдать доступ.", show_alert=True)
         return
 
+    referral_purchase_reward = None
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute(
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
             """
             UPDATE manual_orders
             SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND status = 'processing'
             """,
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже была обработана.", show_alert=True)
+            return
+        referral_purchase_reward = await award_referral_purchase_bonus(
+            db, order["tg_id"]
+        )
         await db.commit()
+
+    if referral_purchase_reward:
+        await notify_referral_purchase_bonus(*referral_purchase_reward)
 
     try:
         await bot.send_message(
@@ -2403,6 +2484,7 @@ async def successful_payment(message: Message):
     charge_id = payment_info.telegram_payment_charge_id
     now = datetime.now(timezone.utc)
 
+    referral_purchase_reward = None
     async with aiosqlite.connect(DB_NAME) as db:
         db.row_factory = aiosqlite.Row
         await db.execute("BEGIN IMMEDIATE")
@@ -2471,7 +2553,13 @@ async def successful_payment(message: Message):
             WHERE payload = ? AND status = 'pending'
         """, (charge_id, now.isoformat(), payload))
 
+        referral_purchase_reward = await award_referral_purchase_bonus(
+            db, message.from_user.id
+        )
         await db.commit()
+
+    if referral_purchase_reward:
+        await notify_referral_purchase_bonus(*referral_purchase_reward)
 
     vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     vpn_details = (
