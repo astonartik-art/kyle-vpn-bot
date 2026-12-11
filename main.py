@@ -645,13 +645,13 @@ def subscription_renewal_block_reason(subscription_until, now=None):
     days_left = max(1, int((remaining.total_seconds() + 86399) // 86400))
     renewal_date = expiry - SUBSCRIPTION_RENEWAL_WINDOW
     return (
-        "⛔ <b>ПОВТОРНАЯ ПОКУПКА ПОКА НЕДОСТУПНА</b>\\n"
-        " ━━━━━━━━━━━━━ \\n"
-        "У тебя уже есть активная подписка KYLE VPN.\\n\\n"
-        f"📅 Действует до: <b>{format_date(expiry.isoformat())}</b>\\n"
-        f"⏳ Осталось примерно: <b>{days_left} дн.</b>\\n\\n"
+        "⛔ <b>ПОВТОРНАЯ ПОКУПКА ПОКА НЕДОСТУПНА</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "У тебя уже есть активная подписка KYLE VPN.\n\n"
+        f"📅 Действует до: <b>{format_date(expiry.isoformat())}</b>\n"
+        f"⏳ Осталось примерно: <b>{days_left} дн.</b>\n\n"
         "Продление откроется за 3 дня до окончания подписки — "
-        f"<b>{format_date(renewal_date.isoformat())}</b>.\\n"
+        f"<b>{format_date(renewal_date.isoformat())}</b>.\n"
         "Мы также пришлём тебе уведомление, когда продление станет доступно."
     )
 
@@ -702,8 +702,8 @@ async def subscription_purchase_block_reason(tg_id):
 
     if pending_payment or pending_manual:
         return (
-            "⏳ <b>У ТЕБЯ УЖЕ ЕСТЬ НЕЗАВЕРШЁННАЯ ЗАЯВКА</b>\\n"
-            " ━━━━━━━━━━━━━ \\n"
+            "⏳ <b>У ТЕБЯ УЖЕ ЕСТЬ НЕЗАВЕРШЁННАЯ ЗАЯВКА</b>\n"
+            " ━━━━━━━━━━━━━ \n"
             "Сначала дождись завершения текущего счёта или проверки перевода. "
             "Создать ещё одну заявку на подписку пока нельзя."
         )
@@ -3211,7 +3211,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                     show_alert=True
                 )
                 await callback.message.answer(
-                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\\n{renewal_block}",
+                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\n{renewal_block}",
                     parse_mode="HTML"
                 )
                 return
