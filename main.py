@@ -240,6 +240,16 @@ async def init_db():
                 "ALTER TABLE users ADD COLUMN referred_by INTEGER"
             )
 
+        # Existing users already received the persistent bottom keyboard.
+        # New users get it once, on their first /start.
+        if "bottom_keyboard_installed" not in columns:
+            await db.execute(
+                "ALTER TABLE users ADD COLUMN bottom_keyboard_installed INTEGER DEFAULT 0"
+            )
+            await db.execute(
+                "UPDATE users SET bottom_keyboard_installed = 1"
+            )
+
         if "vpn_disabled" not in columns:
             await db.execute(
                 "ALTER TABLE users ADD COLUMN vpn_disabled INTEGER DEFAULT 0"
@@ -1143,11 +1153,27 @@ async def start(message: Message):
         )
         return
 
-    await message.answer(
-        "KYLE VPN",
-        reply_markup=persistent_bottom_keyboard(),
-        parse_mode="HTML"
-    )
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT bottom_keyboard_installed FROM users WHERE tg_id = ?",
+            (message.from_user.id,)
+        )
+        keyboard_row = await cursor.fetchone()
+
+        if not keyboard_row or not keyboard_row[0]:
+            # Install the persistent keyboard only once for a brand-new user.
+            # On later /start or bottom-Start taps, never send a placeholder message.
+            await message.answer(
+                "KYLE VPN",
+                reply_markup=persistent_bottom_keyboard(),
+                parse_mode="HTML"
+            )
+            await db.execute(
+                "UPDATE users SET bottom_keyboard_installed = 1 WHERE tg_id = ?",
+                (message.from_user.id,)
+            )
+            await db.commit()
+
     await message.answer(
         welcome,
         reply_markup=main_menu(),
