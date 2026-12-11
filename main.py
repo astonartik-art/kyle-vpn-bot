@@ -3460,6 +3460,24 @@ async def process_pre_checkout(query: PreCheckoutQuery):
         renewal_block = await get_subscription_renewal_block_reason(query.from_user.id)
         if renewal_block:
             valid = False
+        else:
+            async with aiosqlite.connect(DB_NAME) as db:
+                cursor = await db.execute(
+                    "SELECT 1 FROM payments WHERE tg_id = ? AND status = 'pending' "
+                    "AND payload != ? LIMIT 1",
+                    (query.from_user.id, query.invoice_payload)
+                )
+                another_invoice = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT 1 FROM manual_orders WHERE tg_id = ? "
+                    "AND order_type = 'subscription' "
+                    "AND status IN ('awaiting_payment', 'payment_reported', 'processing') "
+                    "LIMIT 1",
+                    (query.from_user.id,)
+                )
+                another_manual_order = await cursor.fetchone()
+            if another_invoice or another_manual_order:
+                valid = False
 
     if not valid:
         await query.answer(
