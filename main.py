@@ -73,11 +73,11 @@ def main_menu():
     # Compact premium-style layout. Telegram controls button colors and shapes.
     rows = [
         [
-            InlineKeyboardButton(text="🎄 Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text=" Тарифы", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="❄️ Кабинет", callback_data="profile"),
+            InlineKeyboardButton(text=" Кабинет", callback_data="profile"),
             InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
         ],
 
@@ -94,20 +94,20 @@ def main_menu():
 
 def main_menu_text():
     lines = [
-        "❄️ <b>ＫＹＬＥ  ＶＰＮ</b> ❄️",
-        "<code>ＮＥＷ  ＹＥＡＲ  ＥＤＩＴＩＯＮ</code>",
+        " <b>ＫＹＬＥ  ＶＰＮ</b> ",
+        "<code>ＰＲＥＭＩＵＭ  ＶＰＮ  ＳＥＲＶＩＣＥ</code>",
         "",
-        "🎄 <b>НОВОГОДНЕЕ НАСТРОЕНИЕ. СВОБОДА БЕЗ ГРАНИЦ.</b>",
-        "Пусть праздничное настроение будет с тобой,",
+        " <b>ТВОЯ СВОБОДА. ТВОЯ ЗАЩИТА. ТВОЙ KYLE VPN.</b>",
+        "Оставайся на связи и пользуйся интернетом без границ,",
         "а быстрое и защищённое подключение — всегда под рукой.",
         "",
         "✦ <b>ТВОИ ПРЕИМУЩЕСТВА</b>",
         "│  🎁  24 часа · пробный доступ",
         "│  🪙  +10 ₽ · за каждого приглашённого друга",
         "│  🔐  Защищённое подключение и удобное управление",
-        "└ ❄️ ───────────────── ❄️",
+        "└  ───────────────── ",
         "",
-        "<b>✨ ГОТОВ К ЗИМНЕМУ СЕРФИНГУ?</b>",
+        "<b>✨ ГОТОВ К СВОБОДЕ БЕЗ ГРАНИЦ?</b>",
         "Выбирай раздел и наслаждайся KYLE VPN  ↓"
     ]
     return chr(10).join(lines)
@@ -118,7 +118,7 @@ def shop_menu():
     for index in range(0, len(items), 2):
         rows.append([
             InlineKeyboardButton(
-                text=f"❄️ {tariff['name']} · {tariff['price']} ₽",
+                text=f" {tariff['name']} · {tariff['price']} ₽",
                 callback_data=f"buy_{key}"
             )
             for key, tariff in items[index:index + 2]
@@ -730,7 +730,7 @@ async def start(message: Message):
             tariff = TARIFFS.get(gift[0], {})
             await message.answer(
                 "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
-                "❄️ ━━━━━━━━━━━━━ ❄️\n"
+                " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Нажми кнопку ниже, чтобы забрать подарок и активировать доступ.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -776,7 +776,7 @@ async def start_from_button(callback: CallbackQuery):
 async def information_menu(callback: CallbackQuery):
     await callback.message.edit_text(
         "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Выбери нужный раздел:",
         reply_markup=navigation_menu(
             back_callback="help",
@@ -809,7 +809,7 @@ async def admin_home(callback: CallbackQuery):
         return
     await callback.message.edit_text(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Управление KYLE VPN. Выбери действие:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [
@@ -868,7 +868,7 @@ async def admin_orders(callback: CallbackQuery):
     total = sum(counts.values())
     lines = [
         "📋 <b>ЗАЯВКИ KYLE VPN</b>",
-        "❄️ ━━━━━━━━━━━━━ ❄️",
+        " ━━━━━━━━━━━━━ ",
         f"📨 Всего создано: <b>{total}</b>",
         f"🕓 Ждут оплаты / отметки: <b>{counts.get('awaiting_payment', 0)}</b>",
         f"🔔 Пришли на проверку: <b>{counts.get('payment_reported', 0)}</b>",
@@ -927,7 +927,7 @@ async def admin_orders(callback: CallbackQuery):
 async def promo_info(callback: CallbackQuery):
     await callback.message.answer(
         "🎟 <b>ПРАЗДНИЧНЫЕ ПРОМОКОДЫ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Промокоды дарят дополнительные дни подписки и приятные сюрпризы.\n"
         "Следи за новогодними акциями KYLE VPN — впереди ещё больше подарков!\n\n"
         "Каждый код можно активировать один раз на аккаунт. "
@@ -947,7 +947,7 @@ async def promo_info(callback: CallbackQuery):
 async def promo_help(callback: CallbackQuery):
     await callback.message.answer(
         "🎁 <b>АКТИВАЦИЯ ПРАЗДНИЧНОГО ПРОМОКОДА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Введи команду и свой код одним сообщением:\n"
         "<code>/promo KYLE2026</code>\n\n"
         "Если код действителен, бонусные дни автоматически добавятся к подписке.",
@@ -1350,7 +1350,7 @@ async def admin_promo_help(callback: CallbackQuery):
         return
     await callback.message.answer(
         "🎟 <b>УПРАВЛЕНИЕ ПРОМОКОДАМИ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "<b>Создать:</b>\n"
         "<code>/promocreate CODE DAYS USES</code>\n"
         "Например: <code>/promocreate KYLE2026 7 100</code>\n\n"
@@ -1542,12 +1542,12 @@ async def revoke_promo_days(message: Message):
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     text = (
-        "🎄 <b>НОВОГОДНИЕ ТАРИФЫ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Выбери срок подписки и встречай праздники на связи.\n\n"
+        " <b>ТАРИФЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Выбери подходящий срок подписки и оставайся на связи.\n\n"
         "📱 До 3 одновременных подключений на одной подписке.\n"
         "✨ После оплаты срок автоматически добавится к текущему.\n"
-        "❄️ Надёжное подключение — в любой праздничный день."
+        " Надёжное подключение каждый день."
     )
 
     if isinstance(event, Message):
@@ -1589,9 +1589,9 @@ async def show_referral(event):
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
-        "🎄 <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Делись праздничным настроением и получай приятные бонусы!\n\n"
+        " <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Приглашай друзей и получай приятные бонусы!\n\n"
         "🎁 <b>Твои награды:</b>\n"
         "• +10 ₽ — за регистрацию нового друга по твоей ссылке.\n"
         "• +20 ₽ — когда друг впервые оплачивает собственную подписку деньгами.\n"
@@ -1618,7 +1618,7 @@ async def show_referral(event):
 async def gifts_bonus(callback: CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="❄️ Пробник", callback_data="trial"),
+            InlineKeyboardButton(text=" Пробник", callback_data="trial"),
             InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
         ],
         [
@@ -1630,9 +1630,9 @@ async def gifts_bonus(callback: CallbackQuery):
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
-        "🎄 <b>НОВОГОДНИЕ ПОДАРКИ И БОНУСЫ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Здесь тебя ждут подарочные подписки, бонусы и немного праздничной удачи.\n\n"
+        " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
         "✨ Выбирай, чем порадуешь себя или друзей:",
         reply_markup=keyboard,
         parse_mode="HTML"
@@ -1669,8 +1669,8 @@ async def trial(callback: CallbackQuery):
     )
 
     await callback.message.edit_text(
-        "❄️ <b>ТВОЙ ПРАЗДНИЧНЫЙ ПРОБНИК АКТИВИРОВАН!</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " <b>ПРОБНЫЙ ДОСТУП АКТИВИРОВАН!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         "⏱ Срок: <b>24 часа</b>\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
         + vpn_details,
@@ -1679,7 +1679,7 @@ async def trial(callback: CallbackQuery):
             back_text="⬅️ Подарки и бонусы",
             extra_rows=[[
                 InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-                InlineKeyboardButton(text="🎄 Тарифы", callback_data="shop")
+                InlineKeyboardButton(text=" Тарифы", callback_data="shop")
             ]]
         ),
         parse_mode="HTML"
@@ -1702,7 +1702,7 @@ async def gift_shop(callback: CallbackQuery):
     rows.append([InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")])
     await callback.message.edit_text(
         "🎁 <b>ПОДАРОЧНАЯ ПОДПИСКА KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Подари близкому человеку немного цифровой свободы на Новый год.\n"
         "Выбери срок — после оплаты получишь персональную ссылку для подарка.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
@@ -1721,8 +1721,8 @@ async def gift_buy(callback: CallbackQuery):
     user = await get_user(callback.from_user.id)
     balance = int(user["balance"] or 0) if user else 0
     await callback.message.edit_text(
-        "🎄 <b>ОФОРМЛЕНИЕ НОВОГОДНЕГО ПОДАРКА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " <b>ОФОРМЛЕНИЕ ПОДАРКА KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 Стоимость: <b>{tariff['price']} ₽</b>\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
@@ -1783,8 +1783,8 @@ async def gift_bonus_buy(callback: CallbackQuery):
         await db.commit()
     link = await make_gift_link(code)
     await callback.message.edit_text(
-        "🎁 <b>ТВОЙ НОВОГОДНИЙ ПОДАРОК ГОТОВ!</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Подписка: <b>{tariff['name']}</b>\n"
         f"💸 Списано: <b>{tariff['price']} ₽</b> бонусами\n"
         "⏳ Ссылка действует 30 дней.\n\n"
@@ -1828,7 +1828,7 @@ async def gift_regular_buy(callback: CallbackQuery):
     ])
     await callback.message.edit_text(
         "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
         f"🧾 Заявка: <code>#{manual_id}</code>\n\n"
@@ -1863,7 +1863,7 @@ async def my_gifts(callback: CallbackQuery):
     if not gifts:
         await callback.message.edit_text(
             "🎁 <b>МОИ ПОДАРКИ</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             "Здесь будут отображаться подарочные подписки, которые ты оформил.\n\n"
             "Пока подарков нет — самое время порадовать друга!",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
@@ -1877,7 +1877,7 @@ async def my_gifts(callback: CallbackQuery):
 
     lines = [
         "🎁 <b>МОИ ПОДАРКИ</b>",
-        "❄️ ━━━━━━━━━━━━━ ❄️"
+        " ━━━━━━━━━━━━━ "
     ]
     rows = []
     expired_ids = []
@@ -1986,7 +1986,7 @@ async def gift_link_again(callback: CallbackQuery):
     link = await make_gift_link(gift["code"])
     await callback.message.edit_text(
         "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ К ОТПРАВКЕ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
         f"📅 Куплен: <b>{format_date(gift['created_at'])}</b>\n"
         "⏳ Ссылка действует 30 дней с момента покупки.\n\n"
@@ -2071,7 +2071,7 @@ async def gift_redeem(callback: CallbackQuery):
                 await bot.send_message(
                     gift["buyer_tg_id"],
                     "💰 <b>ВОЗВРАТ ЗА ПОДАРОК</b>\n"
-                    "❄️ ━━━━━━━━━━━━━ ❄️\n"
+                    " ━━━━━━━━━━━━━ \n"
                     "У получателя уже есть активная подписка KYLE VPN, поэтому подарок не был активирован.\n"
                     f"➕ <b>{gift['amount']} ₽</b> возвращено на твой бонусный баланс.\n"
                     "Подарок отмечен как возвращённый.",
@@ -2081,7 +2081,7 @@ async def gift_redeem(callback: CallbackQuery):
                 print(f"Gift refund buyer notification failed for gift {gift['id']}: {str(exc)[:160]}")
             await callback.message.edit_text(
                 "ℹ️ <b>ПОДАРОК НЕ ПОТРЕБОВАЛСЯ</b>\n"
-                "❄️ ━━━━━━━━━━━━━ ❄️\n"
+                " ━━━━━━━━━━━━━ \n"
                 "У тебя уже есть активная подписка KYLE VPN.\n"
                 "Подарок не активирован, а его стоимость возвращена покупателю на бонусный баланс.",
                 reply_markup=navigation_menu(extra_rows=[[
@@ -2145,7 +2145,7 @@ async def gift_redeem(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "🎉 <b>ПОДАРОК УСПЕШНО АКТИВИРОВАН!</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Подписка: <b>{tariff['name']}</b>\n"
         f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
         "🔗 <b>Твоя ссылка для Happ:</b>\n"
@@ -2186,7 +2186,7 @@ async def buy(callback: CallbackQuery):
     ])
     await callback.message.edit_text(
         "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 Стоимость: <b>{tariff['price']} ₽</b>\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
@@ -2222,7 +2222,7 @@ async def regular_buy(callback: CallbackQuery):
     ])
     await callback.message.edit_text(
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
         f"🧾 Номер заявки: <code>#{order_id}</code>\n\n"
@@ -2337,7 +2337,7 @@ async def bonus_buy(callback: CallbackQuery):
     new_balance = int(updated_user["balance"] or 0) if updated_user else 0
     await callback.message.edit_text(
         "🎉 <b>ПОКУПКА ЗА БОНУСЫ УСПЕШНА!</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
         f"💸 Списано: <b>{tariff['price']} ₽</b>\n"
         f"💰 Остаток бонусов: <b>{new_balance} ₽</b>\n"
@@ -2400,7 +2400,7 @@ async def order_reported(callback: CallbackQuery):
         await bot.send_message(
             int(ADMIN_ID),
             "💳 <b>ПОКУПАТЕЛЬ СООБЩИЛ ОБ ОПЛАТЕ</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             f"Заявка: <code>#{order_id}</code>\n"
             f"Покупатель: {escape(user['first_name'] or 'Без имени') if user else 'Без имени'}\n"
             f"Username: {username}\n"
@@ -2418,7 +2418,7 @@ async def order_reported(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "🕓 <b>ОПЛАТА ОТПРАВЛЕНА НА ПРОВЕРКУ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         "Мы проверим поступление средств. После подтверждения бот автоматически "
         "активирует подписку и пришлёт ссылку для Happ.",
@@ -2476,7 +2476,7 @@ async def admin_reject_manual_order(callback: CallbackQuery):
         await bot.send_message(
             order["tg_id"],
             "❌ <b>ЗАЯВКА НА ОПЛАТУ ОТКЛОНЕНА</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             f"Заявка: <code>#{order_id}</code>\n"
             "Мы не смогли подтвердить оплату. VPN-доступ не активирован. "
             "Если ты уже перевёл деньги или считаешь, что произошла ошибка, "
@@ -2488,7 +2488,7 @@ async def admin_reject_manual_order(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "❌ <b>ВЫДАЧА ОТКЛОНЕНА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         f"Пользователь: <code>{order['tg_id']}</code>\n"
         "Статус заявки изменён на «Отклонена». VPN-доступ не выдавался.",
@@ -2583,7 +2583,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             await bot.send_message(
                 order["tg_id"],
                 "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — ПОДАРОК ГОТОВ!</b>\n"
-                "❄️ ━━━━━━━━━━━━━ ❄️\n"
+                " ━━━━━━━━━━━━━ \n"
                 f"📦 Тариф: <b>{escape(tariff['name'])}</b>\n"
                 "⏳ Ссылка действует 30 дней.\n\n"
                 f"🔗 <code>{escape(link)}</code>\n\n"
@@ -2595,7 +2595,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             print(f"Could not send gift link for manual order {order_id}: {str(exc)[:180]}")
         await callback.message.edit_text(
             "✅ <b>ОПЛАТА ПОДАРКА ПОДТВЕРЖДЕНА</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             f"Заявка: <code>#{order_id}</code>\n"
             f"Покупатель: <code>{order['tg_id']}</code>\n"
             f"Тариф: <b>{escape(tariff['name'])}</b>\n"
@@ -2674,7 +2674,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         await bot.send_message(
             order["tg_id"],
             "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — KYLE VPN АКТИВИРОВАН!</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             f"📦 Тариф: <b>{tariff['name']}</b>\n"
             f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
             "🔗 Твоя ссылка для Happ:\n"
@@ -2687,7 +2687,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "✅ <b>ОПЛАТА ПОДТВЕРЖДЕНА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         f"Пользователь: <code>{order['tg_id']}</code>\n"
         f"Тариф: <b>{tariff['name']}</b> · {tariff['price']} ₽\n"
@@ -2818,7 +2818,7 @@ async def successful_payment(message: Message):
     )
 
     await message.answer(
-        "🎄 <b>ПРАЗДНИЧНАЯ ПОКУПКА УДАЛАСЬ!</b>\n"
+        " <b>ПОКУПКА ПРОШЛА УСПЕШНО!</b>\n"
         "Спасибо, что выбираешь KYLE VPN. С наступающими праздниками! ✨\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
         f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>\n"
@@ -2890,9 +2890,9 @@ async def wheel_open(callback: CallbackQuery):
     free_available = await wheel_free_available(callback.from_user.id)
     free_text = "доступно сейчас" if free_available else "будет доступно через 24 часа после прошлого бесплатного вращения"
     await callback.message.edit_text(
-        "🎄 <b>НОВОГОДНЕЕ КОЛЕСО УДАЧИ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Прокрути праздничное колесо — вдруг именно сегодня удача принесёт тебе бонусные рубли!\n\n"
+        " <b>КОЛЕСО ФОРТУНЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Испытай удачу и получи бонусные рубли на свой баланс!\n\n"
         f"🎁 Бесплатная попытка: <b>{free_text}</b>\n"
         f"💰 Дополнительное вращение: <b>{WHEEL_PAID_SPIN_PRICE} ₽</b>\n"
         f"👛 Твой баланс: <b>{balance} ₽</b>\n\n"
@@ -2976,7 +2976,7 @@ async def wheel_spin(callback: CallbackQuery):
     free_available = await wheel_free_available(callback.from_user.id)
     await callback.message.edit_text(
         "🎡 <b>ТВОЁ ВРАЩЕНИЕ ЗАВЕРШЕНО!</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"{result}\n\n"
         f"💰 Бонусный баланс: <b>{balance} ₽</b>\n"
         + ("🎁 Бесплатное вращение уже использовано." if not free_available else "🎁 Бесплатное вращение доступно."),
@@ -3026,7 +3026,7 @@ async def wheel_history(callback: CallbackQuery):
             (callback.from_user.id,)
         )
         rows = await cursor.fetchall()
-    lines = ["📜 <b>ИСТОРИЯ КОЛЕСА ФОРТУНЫ</b>", "❄️ ━━━━━━━━━━━━━ ❄️"]
+    lines = ["📜 <b>ИСТОРИЯ КОЛЕСА ФОРТУНЫ</b>", " ━━━━━━━━━━━━━ "]
     if not rows:
         lines.append("Пока вращений не было.")
     else:
@@ -3147,8 +3147,8 @@ async def profile(event):
         access_note = "\n🚫 VPN-доступ отключён администратором"
 
     text = (
-        "❄️ <b>ТВОЙ ЗИМНИЙ КАБИНЕТ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " <b>ЛИЧНЫЙ КАБИНЕТ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
         f"ID: <code>{event.from_user.id}</code>\n\n"
         f"{rank_text}\n\n"
@@ -3208,7 +3208,7 @@ async def payment_history(callback: CallbackQuery):
             })
 
     items.sort(key=lambda item: item["date"] or "", reverse=True)
-    lines = ["💳 <b>ИСТОРИЯ ОПЛАТ KYLE VPN</b>", "❄️ ━━━━━━━━━━━━━ ❄️"]
+    lines = ["💳 <b>ИСТОРИЯ ОПЛАТ KYLE VPN</b>", " ━━━━━━━━━━━━━ "]
     if not items:
         lines.append("Подтверждённых оплат пока нет.")
     else:
@@ -3244,7 +3244,7 @@ async def bonus_history(callback: CallbackQuery):
     balance = int(user["balance"] or 0) if user else 0
     lines = [
         "💰 <b>ИСТОРИЯ БОНУСНОГО БАЛАНСА</b>",
-        "❄️ ━━━━━━━━━━━━━ ❄️",
+        " ━━━━━━━━━━━━━ ",
         f"Текущий баланс: <b>{balance} ₽</b>",
     ]
     if not rows:
@@ -3296,8 +3296,8 @@ async def connection(callback: CallbackQuery):
             if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
         )
         text = (
-            "🌐 <b>ТВОЁ ЗИМНЕЕ ПОДКЛЮЧЕНИЕ</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+            " ━━━━━━━━━━━━━ \n"
             "🟢 Подписка активна.\n"
             f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
             "📱 Лимит: до 3 одновременных IP-подключений."
@@ -3306,7 +3306,7 @@ async def connection(callback: CallbackQuery):
     else:
         text = (
             "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            "❄️ ━━━━━━━━━━━━━ ❄️\n"
+            " ━━━━━━━━━━━━━ \n"
             "🔴 Активной подписки пока нет.\n\n"
             "Выбери тариф или активируй пробный период."
         )
@@ -3315,7 +3315,7 @@ async def connection(callback: CallbackQuery):
         text,
         reply_markup=navigation_menu(extra_rows=[[
             InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text="❄️ Кабинет", callback_data="profile")
+            InlineKeyboardButton(text=" Кабинет", callback_data="profile")
         ]]),
         parse_mode="HTML"
     )
@@ -3327,9 +3327,9 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "🧣 <b>ЗИМНИЙ ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
-        "Даже в праздничные дни мы поможем разобраться с ботом и подпиской.\n\n"
+        "🧣 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Поможем разобраться с ботом, подключением и подпиской.\n\n"
         "💬 Нажми кнопку ниже, чтобы связаться с нашей поддержкой.\n"
         "📚 Информация о сервисе и правила доступны на сайте."
     )
@@ -3448,7 +3448,7 @@ async def admin_panel(message: Message):
         return
     await message.answer(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         "Управление KYLE VPN. Выбери действие:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [
@@ -3780,7 +3780,7 @@ async def admin_monitor(callback: CallbackQuery):
     online_count = sum(1 for item in rows if item["online"])
     lines = [
         "📡 <b>МОНИТОРИНГ KYLE VPN</b>",
-        "❄️ ━━━━━━━━━━━━━ ❄️",
+        " ━━━━━━━━━━━━━ ",
         f"👥 Пользователей: <b>{len(rows)}</b>",
         f"🟢 Сейчас онлайн: <b>{online_count}</b>",
         f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
@@ -3898,7 +3898,7 @@ async def render_admin_user(callback, tg_id):
     )
     body = (
         "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Имя: <b>{first_name}</b>\n"
         f"Username: {username}\n"
         f"Telegram ID: <code>{tg_id}</code>\n"
@@ -4024,7 +4024,7 @@ async def admin_subscriptions(callback: CallbackQuery):
 
     lines = [
         "⏳ <b>УПРАВЛЕНИЕ ПОДПИСКАМИ</b>",
-        "❄️ ━━━━━━━━━━━━━ ❄️",
+        " ━━━━━━━━━━━━━ ",
         f"🟢 Активных: <b>{active_count}</b>",
         f"⚠️ Истекают за 7 дней: <b>{len(expiring)}</b>",
         f"🔴 Истекли: <b>{expired_count}</b>",
@@ -4430,7 +4430,7 @@ def format_admin_analytics(data):
     revenue = data["revenue"]
     return (
         "📊 <b>АНАЛИТИКА KYLE VPN</b>\n"
-        "❄️ ━━━━━━━━━━━━━ ❄️\n"
+        " ━━━━━━━━━━━━━ \n"
         f"👥 Всего пользователей: <b>{data['users']}</b>\n"
         f"🟢 Активных подписок: <b>{data['active']}</b>\n"
         f"🆕 Новых за 7 дней: <b>{data['new_7d']}</b>\n"
