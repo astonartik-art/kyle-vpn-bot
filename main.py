@@ -2232,6 +2232,16 @@ async def trial(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "gift_shop")
 async def gift_shop(callback: CallbackQuery):
+    block_reason = await get_subscription_renewal_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=gift_renewal_prompt_keyboard(),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
     short_names = {
         "STANDARD": "STD",
         "COMFORT": "COMF",
