@@ -620,6 +620,96 @@ async def get_bonus_balance(tg_id):
         return int(row[0] or 0) if row else 0
 
 
+SUBSCRIPTION_RENEWAL_WINDOW = timedelta(days=3)
+
+
+def subscription_renewal_block_reason(subscription_until, now=None):
+    """Блокирует покупку, пока до окончания подписки больше трёх дней."""
+    if not subscription_until:
+        return None
+
+    now = now or datetime.now(timezone.utc)
+    try:
+        expiry = datetime.fromisoformat(subscription_until)
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        else:
+            expiry = expiry.astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+    remaining = expiry - now
+    if remaining <= SUBSCRIPTION_RENEWAL_WINDOW:
+        return None
+
+    days_left = max(1, int((remaining.total_seconds() + 86399) // 86400))
+    renewal_date = expiry - SUBSCRIPTION_RENEWAL_WINDOW
+    return (
+        "⛔ <b>ПОВТОРНАЯ ПОКУПКА ПОКА НЕДОСТУПНА</b>\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        "У тебя уже есть активная подписка KYLE VPN.\\n\\n"
+        f"📅 Действует до: <b>{format_date(expiry.isoformat())}</b>\\n"
+        f"⏳ Осталось примерно: <b>{days_left} дн.</b>\\n\\n"
+        "Продление откроется за 3 дня до окончания подписки — "
+        f"<b>{format_date(renewal_date.isoformat())}</b>.\\n"
+        "Мы также пришлём тебе уведомление, когда продление станет доступно."
+    )
+
+
+async def get_subscription_renewal_block_reason(tg_id):
+    user = await get_user(tg_id)
+    return subscription_renewal_block_reason(
+        user["subscription_until"] if user else None
+    )
+
+
+async def subscription_purchase_block_reason(tg_id):
+    """Не допускает раннюю покупку и несколько одновременно открытых заявок."""
+    reason = await get_subscription_renewal_block_reason(tg_id)
+    if reason:
+        return reason
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        # Не оставляем навсегда заброшенные счета Stars и неоплаченные заявки.
+        await db.execute(
+            "UPDATE payments SET status = 'expired' "
+            "WHERE tg_id = ? AND status = 'pending' "
+            "AND created_at < datetime('now', '-1 day')",
+            (tg_id,)
+        )
+        await db.execute(
+            "UPDATE manual_orders SET status = 'expired' "
+            "WHERE tg_id = ? AND order_type = 'subscription' "
+            "AND status = 'awaiting_payment' "
+            "AND created_at < datetime('now', '-1 day')",
+            (tg_id,)
+        )
+        cursor = await db.execute(
+            "SELECT 1 FROM payments "
+            "WHERE tg_id = ? AND status = 'pending' LIMIT 1",
+            (tg_id,)
+        )
+        pending_payment = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT id FROM manual_orders "
+            "WHERE tg_id = ? AND order_type = 'subscription' "
+            "AND status IN ('awaiting_payment', 'payment_reported', 'processing') "
+            "LIMIT 1",
+            (tg_id,)
+        )
+        pending_manual = await cursor.fetchone()
+        await db.commit()
+
+    if pending_payment or pending_manual:
+        return (
+            "⏳ <b>У ТЕБЯ УЖЕ ЕСТЬ НЕЗАВЕРШЁННАЯ ЗАЯВКА</b>\\n"
+            " ━━━━━━━━━━━━━ \\n"
+            "Сначала дождись завершения текущего счёта или проверки перевода. "
+            "Создать ещё одну заявку на подписку пока нельзя."
+        )
+    return None
+
+
 async def activate_subscription(tg_id, days):
     now = datetime.now(timezone.utc)
 
@@ -2564,6 +2654,16 @@ async def buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
+    block_reason = await subscription_purchase_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.answer("Продление пока недоступно.", show_alert=True)
+        await callback.message.edit_text(
+            block_reason,
+            reply_markup=navigation_menu(back_callback="profile", back_text="👤 В личный кабинет"),
+            parse_mode="HTML"
+        )
+        return
+
     user = await get_user(callback.from_user.id)
     balance = await get_bonus_balance(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -2593,6 +2693,12 @@ async def stars_buy(callback: CallbackQuery):
     tariff = TARIFFS.get(key)
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    block_reason = await subscription_purchase_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.answer("Продление пока недоступно.", show_alert=True)
+        await callback.message.answer(block_reason, parse_mode="HTML")
         return
 
     payload = f"kyle_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
@@ -2632,6 +2738,12 @@ async def regular_buy(callback: CallbackQuery):
     tariff = TARIFFS.get(key)
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    block_reason = await subscription_purchase_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.answer("Продление пока недоступно.", show_alert=True)
+        await callback.message.answer(block_reason, parse_mode="HTML")
         return
 
     await save_user(callback.from_user)
@@ -2674,6 +2786,12 @@ async def bonus_buy(callback: CallbackQuery):
         await callback.answer("Тариф не найден.", show_alert=True)
         return
 
+    block_reason = await subscription_purchase_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.answer("Продление пока недоступно.", show_alert=True)
+        await callback.message.answer(block_reason, parse_mode="HTML")
+        return
+
     balance = await get_bonus_balance(callback.from_user.id)
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"✅ Да, оплатить · {tariff['price']} ₽", callback_data=f"bonus_confirm_{key}")],
@@ -2703,6 +2821,12 @@ async def bonus_confirm(callback: CallbackQuery):
         await callback.message.answer("Тариф не найден.")
         return
 
+    block_reason = await subscription_purchase_block_reason(callback.from_user.id)
+    if block_reason:
+        await callback.answer("Продление пока недоступно.", show_alert=True)
+        await callback.message.answer(block_reason, parse_mode="HTML")
+        return
+
     await save_user(callback.from_user)
     order_id = None
     balance = 0
@@ -2710,6 +2834,19 @@ async def bonus_confirm(callback: CallbackQuery):
     source_message_id = callback.message.message_id
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("BEGIN IMMEDIATE")
+
+        cursor = await db.execute(
+            "SELECT subscription_until FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        subscription_row = await cursor.fetchone()
+        renewal_block = subscription_renewal_block_reason(
+            subscription_row[0] if subscription_row else None
+        )
+        if renewal_block:
+            await db.rollback()
+            await callback.message.answer(renewal_block, parse_mode="HTML")
+            return
 
         # Один и тот же экран оплаты не может создать два списания.
         cursor = await db.execute(
@@ -3066,6 +3203,18 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
             return
+        if order["order_type"] != "gift":
+            renewal_block = await get_subscription_renewal_block_reason(order["tg_id"])
+            if renewal_block:
+                await callback.answer(
+                    "У пользователя активна подписка. Проверь заявку и свяжись с ним.",
+                    show_alert=True
+                )
+                await callback.message.answer(
+                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\\n{renewal_block}",
+                    parse_mode="HTML"
+                )
+                return
         cursor = await db.execute(
             "UPDATE manual_orders SET status = 'processing' WHERE id = ? AND status = 'payment_reported'",
             (order_id,)
@@ -3268,10 +3417,15 @@ async def process_pre_checkout(query: PreCheckoutQuery):
         and payment[3] == "pending"
     )
 
+    if valid:
+        renewal_block = await get_subscription_renewal_block_reason(query.from_user.id)
+        if renewal_block:
+            valid = False
+
     if not valid:
         await query.answer(
             ok=False,
-            error_message="Счёт недействителен или уже обработан. Открой магазин и создай новый."
+            error_message="Счёт недействителен или уже обработан. Продление доступно за 3 дня до окончания."
         )
         return
 
@@ -5164,7 +5318,7 @@ async def send_subscription_reminder(user_id, subscription_until, reminder_type)
     expiry = datetime.fromisoformat(subscription_until)
     if reminder_type == "3d":
         title = "⏳ До окончания KYLE VPN осталось 3 дня"
-        detail = "Твоя подписка скоро закончится. Продли её заранее, чтобы не потерять доступ."
+        detail = "До окончания осталось около 3 дней. Продление уже доступно — выбери тариф, чтобы добавить срок к текущей подписке."
     elif reminder_type == "1d":
         title = "⚠️ Завтра заканчивается KYLE VPN"
         detail = "Остался всего 1 день подписки. Продли её, чтобы VPN продолжил работать."
