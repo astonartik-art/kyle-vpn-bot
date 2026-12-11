@@ -2627,10 +2627,14 @@ async def gift_regular_buy(callback: CallbackQuery):
         )
         await db.commit()
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
-        [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")],
-        [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"gift_buy_{key}")],
-        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        [
+            InlineKeyboardButton(text="⬅️ К оплате", callback_data=f"gift_buy_{key}"),
+            InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")
+        ],
+        [
+            InlineKeyboardButton(text="🎁 Подарки и бонусы", callback_data="gifts_bonus"),
+            InlineKeyboardButton(text="🆘 Чат поддержки", url="https://t.me/denisabi")
+        ]
     ])
     await callback.message.edit_text(
         "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
