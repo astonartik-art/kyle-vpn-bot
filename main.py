@@ -3162,12 +3162,16 @@ async def successful_payment(message: Message):
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
+    paid_label = (
+        f"{payment_info.total_amount / 100:.2f} ₽"
+        if payment_info.currency == "RUB"
+        else f"{payment_info.total_amount} ⭐"
+    )
     await message.answer(
         " <b>ПОКУПКА ПРОШЛА УСПЕШНО!</b>\n"
         "Спасибо, что выбираешь KYLE VPN. С наступающими праздниками! ✨\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
-        f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>" if payment_info.currency == "RUB"
-        else f"Оплачено: <b>{payment_info.total_amount} ⭐</b>\n"
+        f"Оплачено: <b>{paid_label}</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
         reply_markup=main_menu_with_happ(vpn_link) if vpn_link else main_menu(),
