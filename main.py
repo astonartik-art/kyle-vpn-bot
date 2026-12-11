@@ -2125,15 +2125,17 @@ async def gifts_bonus(event):
         [InlineKeyboardButton(text="🫱🏻‍🫲🏼 Пригласить", callback_data="referral")],
         [InlineKeyboardButton(text="🏡 Главное меню", callback_data="home")]
     ])
-    await callback.message.edit_text(
+    text = (
         " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
-        "✨ Выбирай, чем порадуешь себя или друзей:",
-        reply_markup=keyboard,
-        parse_mode="HTML"
+        "✨ Выбирай, чем порадуешь себя или друзей:"
     )
-    await callback.answer()
+    if isinstance(event, Message):
+        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
+    else:
+        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+        await event.answer()
 
 
 DAILY_BONUS_REWARDS = (5, 7, 10, 12, 15, 20, 30)
@@ -4570,7 +4572,7 @@ async def connection(event):
     if isinstance(event, CallbackQuery):
         await event.answer("Загружаю подключения…")
     try:
-        user = await get_user(callback.from_user.id)
+        user = await get_user(event.from_user.id)
         subscription = user["subscription_until"] if user else None
         active = False
         expiry = None
