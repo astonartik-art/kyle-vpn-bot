@@ -280,6 +280,18 @@ async def init_db():
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS cashback_rewards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_type TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                tg_id INTEGER NOT NULL,
+                purchase_amount INTEGER NOT NULL,
+                cashback_amount INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(source_type, source_id)
+            )
+        """)
         # Не выдаём новую награду за друзей, которые оплатили подписку до запуска реферальной программы 2.0.
         await db.execute("""
             INSERT OR IGNORE INTO referral_purchase_rewards
@@ -387,6 +399,51 @@ async def register_user(user, referrer_id=None):
             print(f"Referral reward notification failed for {referrer_id}: {str(exc)[:200]}")
 
     return rewarded
+
+
+async def award_cashback(db, tg_id, purchase_amount, source_type, source_id):
+    """Начисляет 5% кэшбэка за денежную покупку подписки, не допуская повторов."""
+    purchase_amount = int(purchase_amount or 0)
+    cashback_amount = (purchase_amount * 5 + 50) // 100
+    if purchase_amount <= 0 or cashback_amount <= 0:
+        return None
+
+    cursor = await db.execute(
+        """
+        INSERT OR IGNORE INTO cashback_rewards
+            (source_type, source_id, tg_id, purchase_amount, cashback_amount)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (source_type, str(source_id), tg_id, purchase_amount, cashback_amount)
+    )
+    if cursor.rowcount != 1:
+        return None
+
+    await db.execute(
+        "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+        (cashback_amount, tg_id)
+    )
+    await db.execute(
+        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+        (tg_id, cashback_amount, f"Кэшбэк 5% за покупку подписки #{source_id}")
+    )
+    cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+    row = await cursor.fetchone()
+    return cashback_amount, int(row[0] or 0) if row else cashback_amount
+
+
+async def notify_cashback(tg_id, cashback_amount, balance):
+    try:
+        await bot.send_message(
+            tg_id,
+            "💸 <b>ТЕБЕ НАЧИСЛЕН КЭШБЭК KYLE VPN!</\n"
+            f"🎁 Возвращено на бонусный баланс: <b>+{cashback_amount} ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+            "Используй бонусы при следующей покупке подписки!",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Cashback notification failed for {tg_id}: {str(exc)[:180]}")
 
 
 async def award_referral_purchase_bonus(db, invitee_tg_id):
@@ -2648,6 +2705,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         return
 
     referral_purchase_reward = None
+    cashback_reward = None
     async with aiosqlite.connect(DB_NAME) as db:
         await db.execute("BEGIN IMMEDIATE")
         cursor = await db.execute(
@@ -2665,10 +2723,15 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         referral_purchase_reward = await award_referral_purchase_bonus(
             db, order["tg_id"]
         )
+        cashback_reward = await award_cashback(
+            db, order["tg_id"], order["amount"], "manual_order", order_id
+        )
         await db.commit()
 
     if referral_purchase_reward:
         await notify_referral_purchase_bonus(*referral_purchase_reward)
+    if cashback_reward:
+        await notify_cashback(order["tg_id"], *cashback_reward)
 
     try:
         await bot.send_message(
@@ -2806,10 +2869,15 @@ async def successful_payment(message: Message):
         referral_purchase_reward = await award_referral_purchase_bonus(
             db, message.from_user.id
         )
+        cashback_reward = await award_cashback(
+            db, message.from_user.id, payment["amount"], "telegram_payment", payload
+        )
         await db.commit()
 
     if referral_purchase_reward:
         await notify_referral_purchase_bonus(*referral_purchase_reward)
+    if cashback_reward:
+        await notify_cashback(message.from_user.id, *cashback_reward)
 
     vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     vpn_details = (
