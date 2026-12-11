@@ -403,6 +403,13 @@ async def init_db():
         await db.execute(
             "CREATE INDEX IF NOT EXISTS idx_wheel_spins_user_type ON wheel_spins(tg_id, spin_type, id)"
         )
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS daily_bonus_claims (
+                tg_id INTEGER PRIMARY KEY,
+                last_claim_date TEXT NOT NULL,
+                streak INTEGER NOT NULL DEFAULT 1
+            )
+        """)
 
         await db.commit()
 
@@ -1764,6 +1771,7 @@ async def gifts_bonus(callback: CallbackQuery):
             InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
             InlineKeyboardButton(text="🎀 Мои подарки", callback_data="my_gifts")
         ],
+        [InlineKeyboardButton(text="🎁 Ежедневный бонус", callback_data="daily_bonus")],
         [InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info")],
         [InlineKeyboardButton(text="🤝 Пригласить", callback_data="referral")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
@@ -1777,6 +1785,132 @@ async def gifts_bonus(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+DAILY_BONUS_REWARDS = (5, 7, 10, 12, 15, 20, 30)
+
+
+async def daily_bonus_status(tg_id):
+    today = datetime.now(timezone.utc).date()
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT last_claim_date, streak FROM daily_bonus_claims WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+
+    if not row:
+        return True, 1, DAILY_BONUS_REWARDS[0]
+    try:
+        last_date = datetime.fromisoformat(row[0]).date()
+    except (TypeError, ValueError):
+        return True, 1, DAILY_BONUS_REWARDS[0]
+    if last_date == today:
+        return False, min(max(int(row[1] or 1), 1), 7), 0
+    if last_date == today - timedelta(days=1):
+        next_streak = min(max(int(row[1] or 1) + 1, 1), 7)
+    else:
+        next_streak = 1
+    return True, next_streak, DAILY_BONUS_REWARDS[next_streak - 1]
+
+
+@dp.callback_query(F.data == "daily_bonus")
+async def daily_bonus_open(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+    available, streak, reward = await daily_bonus_status(callback.from_user.id)
+    balance = int(user["balance"] or 0)
+    if available:
+        status = f"🎁 Сегодня доступно: <b>+{reward} ₽</b>\n🔥 День серии: <b>{streak}/7</b>"
+        claim_rows = [[InlineKeyboardButton(text=f"🎁 Забрать +{reward} ₽", callback_data="daily_bonus_claim")]]
+    else:
+        status = (
+            "✅ Сегодняшний бонус уже получен!\n"
+            f"🔥 Текущая серия: <b>{streak}/7</b>\n"
+            "⏳ Новый бонус будет доступен после 00:00 UTC."
+        )
+        claim_rows = []
+    await callback.message.edit_text(
+        "🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Заходи каждый день и получай бонусные рубли!\n\n"
+        "🎯 <b>Награды за 7 дней:</b>\n"
+        "1 день — 5 ₽ · 2 день — 7 ₽ · 3 день — 10 ₽\n"
+        "4 день — 12 ₽ · 5 день — 15 ₽ · 6 день — 20 ₽\n"
+        "7 день — <b>30 ₽ 💎</b>\n\n"
+        f"{status}\n\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n"
+        "<i>Пропустишь календарный день — серия начнётся заново. После 7-го дня цикл повторяется.</i>",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=claim_rows + [[
+            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "daily_bonus_claim")
+async def daily_bonus_claim(callback: CallbackQuery):
+    today = datetime.now(timezone.utc).date()
+    today_text = today.isoformat()
+    streak = 1
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "SELECT last_claim_date, streak FROM daily_bonus_claims WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            try:
+                last_date = datetime.fromisoformat(row[0]).date()
+            except (TypeError, ValueError):
+                last_date = None
+            if last_date == today:
+                await db.rollback()
+                await callback.answer("Сегодня ты уже забрал ежедневный бонус!", show_alert=True)
+                return
+            if last_date == today - timedelta(days=1):
+                streak = min(max(int(row[1] or 1) + 1, 1), 7)
+        reward = DAILY_BONUS_REWARDS[streak - 1]
+        await db.execute(
+            """
+            INSERT INTO daily_bonus_claims (tg_id, last_claim_date, streak)
+            VALUES (?, ?, ?)
+            ON CONFLICT(tg_id) DO UPDATE SET
+                last_claim_date = excluded.last_claim_date,
+                streak = excluded.streak
+            """,
+            (callback.from_user.id, today_text, streak)
+        )
+        await db.execute(
+            "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+            (reward, callback.from_user.id)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (callback.from_user.id, reward, f"Ежедневный бонус · день {streak}/7")
+        )
+        cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (callback.from_user.id,))
+        balance_row = await cursor.fetchone()
+        balance = int(balance_row[0] or 0) if balance_row else reward
+        await db.commit()
+    await callback.message.edit_text(
+        "🎉 <b>ЕЖЕДНЕВНЫЙ БОНУС ПОЛУЧЕН!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"🎁 Начислено: <b>+{reward} ₽</b>\n"
+        f"🔥 Серия: <b>{streak}/7 дней</b>\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n\n"
+        "Возвращайся завтра за следующей наградой! 💜",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎁 К ежедневным бонусам", callback_data="daily_bonus")],
+            [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer(f"+{reward} ₽ начислено!")
 
 
 @dp.callback_query(F.data == "trial")
