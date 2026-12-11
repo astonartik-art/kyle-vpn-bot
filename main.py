@@ -1013,6 +1013,91 @@ async def admin_add_bonus(message: Message):
     )
 
 
+@dp.message(Command("bonus_give"))
+async def admin_give_bonus(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(
+            "💰 <b>Начисление бонусных рублей клиенту</b>\n\n"
+            "Использование: <code>/bonus_give TELEGRAM_ID СУММА</code>\n"
+            "Пример: <code>/bonus_give 123456789 500</code>\n\n"
+            "Можно начислить от 1 до 1 000 000 ₽ существующему пользователю бота.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+        amount = int(parts[2])
+        if target_id <= 0 or not 1 <= amount <= 1_000_000:
+            raise ValueError
+    except ValueError:
+        await message.answer(
+            "❌ Проверь Telegram ID и сумму. ID должен быть положительным числом, "
+            "сумма — от 1 до 1 000 000 ₽."
+        )
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (target_id,)
+            )
+            row = await cursor.fetchone()
+            if not row:
+                await db.rollback()
+                await message.answer(
+                    "❌ Пользователь не найден в базе KYLE VPN. "
+                    "Проверь Telegram ID: клиент должен хотя бы один раз запустить бота."
+                )
+                return
+
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (amount, target_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (target_id, amount, f"Ручное начисление администратором {message.from_user.id}")
+            )
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (target_id,)
+            )
+            balance_row = await cursor.fetchone()
+            new_balance = int(balance_row[0] or 0) if balance_row else amount
+            await db.commit()
+    except Exception as exc:
+        print(f"Admin bonus transfer failed for {target_id}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось начислить бонусы. Проверь логи Railway.")
+        return
+
+    await message.answer(
+        "✅ <b>Бонусы клиенту начислены!</b>\n"
+        f"👤 Telegram ID: <code>{target_id}</code>\n"
+        f"➕ Начислено: <b>+{amount} ₽</b>\n"
+        f"💰 Новый баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            target_id,
+            "🎁 <b>Тебе начислены бонусные рубли KYLE VPN!</b>\n"
+            f"➕ Начислено: <b>+{amount} ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>\n\n"
+            "Бонусы можно использовать при покупке VPN-подписки.",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Could not notify bonus recipient {target_id}: {str(exc)[:200]}")
+
+
 @dp.message(Command("promo"))
 async def redeem_promo(message: Message):
     parts = (message.text or "").split(maxsplit=1)
