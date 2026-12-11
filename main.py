@@ -41,10 +41,8 @@ bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
 
 TRIAL_HOURS = 24
-CONSTRUCTOR_TARIFF_KEY = "custom_90_1"
 
 TARIFFS = {
-    CONSTRUCTOR_TARIFF_KEY: {"name": "KYLE CONSTRUCTOR · 3 месяца · 1 устройство", "price": 399, "stars": 179, "days": 90},
     "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 59, "days": 30},
     "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 125, "days": 60},
     "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 179, "days": 90},
@@ -183,8 +181,6 @@ def shop_menu():
     rows = []
     tariff_buttons = []
     for key, tariff in TARIFFS.items():
-        if key == CONSTRUCTOR_TARIFF_KEY:
-            continue
         name = tariff["name"].split(" · ")[0]
         label = short_names.get(name, name[:5].upper())
         tariff_buttons.append(
@@ -195,7 +191,6 @@ def shop_menu():
         )
     for index in range(0, len(tariff_buttons), 2):
         rows.append(tariff_buttons[index:index + 2])
-    rows.append([InlineKeyboardButton(text="🛠 Конструктор · 3 мес. · 1 устройство", callback_data="constructor")])
     rows.append([
         InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
@@ -248,11 +243,6 @@ async def init_db():
         if "vpn_disabled" not in columns:
             await db.execute(
                 "ALTER TABLE users ADD COLUMN vpn_disabled INTEGER DEFAULT 0"
-            )
-
-        if "device_limit" not in columns:
-            await db.execute(
-                "ALTER TABLE users ADD COLUMN device_limit INTEGER NOT NULL DEFAULT 3"
             )
 
         await db.execute("""
@@ -726,7 +716,7 @@ def _as_dict(value):
     return {}
 
 
-async def ensure_vpn_client(tg_id, expiry, limit_ip=None):
+async def ensure_vpn_client(tg_id, expiry):
     inbound_result = await xui_request(
         "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
     )
@@ -756,15 +746,11 @@ async def ensure_vpn_client(tg_id, expiry, limit_ip=None):
     expiry_ms = int(expiry.timestamp() * 1000)
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
-            "SELECT COALESCE(vpn_disabled, 0), COALESCE(device_limit, 3) "
-            "FROM users WHERE tg_id = ?",
+            "SELECT COALESCE(vpn_disabled, 0) FROM users WHERE tg_id = ?",
             (tg_id,)
         )
         access_row = await cursor.fetchone()
     client_enabled = not bool(access_row[0]) if access_row else True
-    effective_limit = int(limit_ip if limit_ip is not None else (access_row[1] if access_row else 3))
-    if effective_limit < 1:
-        raise ValueError("Лимит устройств должен быть не меньше 1")
 
     # Read the actual Xray client UUID from the inbound settings.
     # The separate clients/get endpoint may return a numeric database ID,
@@ -785,14 +771,14 @@ async def ensure_vpn_client(tg_id, expiry, limit_ip=None):
 
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
-            {"expiryTime": expiry_ms, "enable": client_enabled, "tgId": tg_id, "limitIp": effective_limit}
+            {"expiryTime": expiry_ms, "enable": client_enabled, "tgId": tg_id, "limitIp": 3}
         )
     else:
         client_uuid = str(uuid.uuid4())
         await xui_request("POST", "clients/add", {
             "client": {
                 "email": email, "id": client_uuid, "flow": XUI_FLOW,
-                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": effective_limit,
+                "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 3,
                 "tgId": tg_id, "enable": client_enabled,
                 "comment": f"KYLE VPN Telegram {tg_id}"
             },
@@ -1806,31 +1792,6 @@ async def revoke_promo_days(message: Message):
         await message.answer("⚠️ Не удалось отменить бонус. Проверь логи Railway.")
 
 
-@dp.callback_query(F.data == "constructor")
-async def constructor_screen(callback: CallbackQuery):
-    tariff = TARIFFS[CONSTRUCTOR_TARIFF_KEY]
-    balance = await get_bonus_balance(callback.from_user.id)
-    await callback.message.edit_text(
-        "🛠 <b>КОНСТРУКТОР KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
-        "Собери подписку с нужными параметрами.\n\n"
-        "⏳ Срок: <b>3 месяца · 90 дней</b>\n"
-        "📱 Устройства: <b>1 одновременное подключение</b>\n"
-        "🔐 Лимит будет применён непосредственно на VPN-сервере.\n\n"
-        f"💳 Стоимость: <b>{tariff['price']} ₽</b> или <b>{tariff['stars']} ⭐</b>\n"
-        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
-        "Выбери способ оплаты:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{CONSTRUCTOR_TARIFF_KEY}")],
-            [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{CONSTRUCTOR_TARIFF_KEY}")],
-            [InlineKeyboardButton(text="💳 Оплатить переводом", callback_data=f"regular_buy_{CONSTRUCTOR_TARIFF_KEY}")],
-            [InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"), InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
-        ]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
-
-
 @dp.message(Command("shop"))
 @dp.callback_query(F.data == "shop")
 async def shop(event):
@@ -2116,7 +2077,7 @@ async def trial(callback: CallbackQuery):
 @dp.callback_query(F.data == "gift_shop")
 async def gift_shop(callback: CallbackQuery):
     rows = []
-    items = [(key, tariff) for key, tariff in TARIFFS.items() if key != CONSTRUCTOR_TARIFF_KEY]
+    items = list(TARIFFS.items())
     for index in range(0, len(items), 2):
         rows.append([
             InlineKeyboardButton(
@@ -2141,8 +2102,8 @@ async def gift_shop(callback: CallbackQuery):
 async def gift_buy(callback: CallbackQuery):
     key = callback.data.replace("gift_buy_", "")
     tariff = TARIFFS.get(key)
-    if not tariff or key == CONSTRUCTOR_TARIFF_KEY:
-        await callback.answer("Этот вариант доступен только для личной подписки.", show_alert=True)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
         return
     user = await get_user(callback.from_user.id)
     balance = await get_bonus_balance(callback.from_user.id)
@@ -2840,20 +2801,13 @@ async def bonus_buy(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        selected_limit = 1 if key == CONSTRUCTOR_TARIFF_KEY else None
-        vpn_link = await ensure_vpn_client(callback.from_user.id, end, limit_ip=selected_limit)
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
 
         async with aiosqlite.connect(DB_NAME) as db:
-            if selected_limit is not None:
-                await db.execute(
-                    "UPDATE users SET subscription_until = ?, device_limit = ? WHERE tg_id = ?",
-                    (end.isoformat(), selected_limit, callback.from_user.id)
-                )
-            else:
-                await db.execute(
-                    "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
-                    (end.isoformat(), callback.from_user.id)
-                )
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), callback.from_user.id)
+            )
             await db.execute(
                 "UPDATE bonus_orders SET status = 'paid', completed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'",
                 (order_id,)
@@ -3188,20 +3142,13 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        selected_limit = 1 if order["tariff_key"] == CONSTRUCTOR_TARIFF_KEY else None
-        vpn_link = await ensure_vpn_client(order["tg_id"], end, limit_ip=selected_limit)
+        vpn_link = await ensure_vpn_client(order["tg_id"], end)
 
         async with aiosqlite.connect(DB_NAME) as db:
-            if selected_limit is not None:
-                await db.execute(
-                    "UPDATE users SET subscription_until = ?, device_limit = ? WHERE tg_id = ?",
-                    (end.isoformat(), selected_limit, order["tg_id"])
-                )
-            else:
-                await db.execute(
-                    "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
-                    (end.isoformat(), order["tg_id"])
-                )
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), order["tg_id"])
+            )
             await db.commit()
     except Exception as exc:
         async with aiosqlite.connect(DB_NAME) as db:
@@ -3369,16 +3316,11 @@ async def successful_payment(message: Message):
 
         new_end = start_at + timedelta(days=tariff["days"])
 
-        if payment["tariff_key"] == CONSTRUCTOR_TARIFF_KEY:
-            await db.execute(
-                "UPDATE users SET subscription_until = ?, device_limit = 1 WHERE tg_id = ?",
-                (new_end.isoformat(), message.from_user.id)
-            )
-        else:
-            await db.execute(
-                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
-                (new_end.isoformat(), message.from_user.id)
-            )
+        await db.execute("""
+            UPDATE users
+            SET subscription_until = ?
+            WHERE tg_id = ?
+        """, (new_end.isoformat(), message.from_user.id))
 
         await db.execute("""
             UPDATE payments
@@ -3403,13 +3345,7 @@ async def successful_payment(message: Message):
     if cashback_reward:
         await notify_cashback(message.from_user.id, *cashback_reward)
 
-    selected_limit = 1 if payment["tariff_key"] == CONSTRUCTOR_TARIFF_KEY else None
-    try:
-        vpn_link = await ensure_vpn_client(message.from_user.id, new_end, limit_ip=selected_limit)
-        vpn_error = None
-    except Exception as exc:
-        print(f"VPN provisioning failed for {message.from_user.id}: {str(exc)[:300]}")
-        vpn_link, vpn_error = None, "Не удалось создать VPN-подключение. Напиши в поддержку."
+    vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     vpn_details = (
         "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
