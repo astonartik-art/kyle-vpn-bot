@@ -4240,8 +4240,7 @@ async def connection(callback: CallbackQuery):
         await callback.message.edit_text(
             text,
             reply_markup=navigation_menu(extra_rows=[[
-                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-                InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
             ]]),
             parse_mode="HTML"
         )
