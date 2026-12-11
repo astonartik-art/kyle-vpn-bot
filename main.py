@@ -1060,6 +1060,10 @@ async def track_outgoing_messages(make_request, bot_instance, method):
     result = await make_request(bot_instance, method)
     if getattr(method, "__api_method__", None) == "sendMessage":
         try:
+            # A ReplyKeyboardMarkup message owns the persistent bottom buttons.
+            # Never register it for cleanup, otherwise deleting it hides Start/Support.
+            if isinstance(getattr(method, "reply_markup", None), ReplyKeyboardMarkup):
+                return result
             chat_id = int(method.chat_id)
             message_id = getattr(result, "message_id", None)
             if message_id is not None:
@@ -1076,6 +1080,12 @@ async def track_outgoing_messages(make_request, bot_instance, method):
 async def start(message: Message):
     # Remove old bot screens first, then remove the /start/Start trigger itself.
     await cleanup_previous_bot_messages(message.chat.id)
+    # Restore the persistent bottom keyboard immediately after chat cleanup.
+    await bot.send_message(
+        chat_id=message.chat.id,
+        text="Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
+    )
     try:
         await message.delete()
     except Exception as exc:
@@ -1130,26 +1140,23 @@ async def start(message: Message):
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
-    await message.answer(
-        "Быстрые действия:",
-        reply_markup=persistent_bottom_keyboard()
-    )
-
+    
 
 @dp.callback_query(F.data == "start_button")
 async def start_from_button(callback: CallbackQuery):
     await callback.answer("Обновляю главное меню…")
     await cleanup_previous_bot_messages(callback.message.chat.id)
+    await bot.send_message(
+        chat_id=callback.message.chat.id,
+        text="Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
+    )
     await register_user(callback.from_user)
     welcome = main_menu_text()
     await callback.message.answer(
         welcome,
         reply_markup=main_menu(),
         parse_mode="HTML"
-    )
-    await callback.message.answer(
-        "Быстрые действия:",
-        reply_markup=persistent_bottom_keyboard()
     )
 
 
