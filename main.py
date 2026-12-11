@@ -741,9 +741,11 @@ async def vpn_link_or_error(tg_id, expiry):
 
 
 def happ_import_button(vpn_link):
+    # Telegram rejects custom happ:// URLs in inline keyboard buttons.
+    # Use a callback and deliver the current VLESS key as copyable text.
     return InlineKeyboardButton(
-        text="🚀 ОТКРЫТЬ В HAPP",
-        url=f"happ://add/{quote(vpn_link, safe='')}"
+        text="📋 ПОЛУЧИТЬ КЛЮЧ",
+        callback_data="get_vpn_key"
     )
 
 
@@ -3494,6 +3496,56 @@ async def connection(callback: CallbackQuery):
             )
         except Exception as send_exc:
             print(f"Connection fallback failed: {str(send_exc)[:200]}")
+
+
+@dp.callback_query(F.data == "get_vpn_key")
+async def get_vpn_key(callback: CallbackQuery):
+    await callback.answer("Готовлю ключ…")
+    try:
+        user = await get_user(callback.from_user.id)
+        subscription = user["subscription_until"] if user else None
+        if not subscription:
+            await callback.message.answer(
+                "⚠️ Активная подписка не найдена. Выбери тариф или обратись в поддержку."
+            )
+            return
+
+        try:
+            expiry = datetime.fromisoformat(subscription)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+        except (ValueError, TypeError):
+            await callback.message.answer(
+                "⚠️ Не удалось определить срок подписки. Напиши в поддержку."
+            )
+            return
+
+        if expiry <= datetime.now(timezone.utc):
+            await callback.message.answer(
+                "⚠️ Срок подписки закончился. Продли тариф, чтобы получить ключ."
+            )
+            return
+
+        vpn_link, error = await vpn_link_or_error(callback.from_user.id, expiry)
+        if not vpn_link:
+            await callback.message.answer(
+                f"⚠️ {escape(error or 'Не удалось получить VPN-ключ. Напиши в поддержку.')}"
+            )
+            return
+
+        await callback.message.answer(
+            "🔐 <b>ТВОЙ КЛЮЧ KYLE VPN</b>\n\n"
+            "Нажми и удерживай ключ, чтобы скопировать его. Затем открой приложение:\n"
+            "• Happ: «+» → импорт из буфера обмена\n"
+            "• INCY / V2Ray: добавь конфигурацию из буфера обмена\n\n"
+            f"<code>{escape(vpn_link)}</code>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"VPN key delivery failed for {callback.from_user.id}: {str(exc)[:300]}")
+        await callback.message.answer(
+            "⚠️ Не удалось выдать ключ. Попробуй ещё раз или напиши в поддержку."
+        )
 
 
 @dp.message(Command("help"))
