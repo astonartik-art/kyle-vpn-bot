@@ -86,7 +86,7 @@ def main_menu_text():
     # Closed, evenly aligned monospace welcome frame with centered subtitle.
     lines = [
         "<pre>╭━━━ K Y L E   V P N ━━━╮\n"
-        "  PREMIUM VPN SERVICE  \n"
+        "   PREMIUM VPN SERVICE   \n"
         "╰━━━━━━━━━━━━━━━━━━━━━━━╯</pre>",
         "",
         "Добро пожаловать!",
