@@ -4140,9 +4140,7 @@ async def payment_history(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "\n".join(lines),
-        reply_markup=navigation_menu(back_callback="profile", extra_rows=[[
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-        ]]),
+        reply_markup=navigation_menu(back_callback="profile"),
         parse_mode="HTML"
     )
     await callback.answer()
