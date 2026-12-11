@@ -1056,22 +1056,27 @@ async def cleanup_previous_bot_messages(chat_id):
 
 
 async def track_outgoing_messages(make_request, bot_instance, method):
-    """Aiogram session middleware: remember every successfully sent bot message."""
+    """Track outgoing bot messages of all types for cleanup on the next Start."""
     result = await make_request(bot_instance, method)
-    if getattr(method, "__api_method__", None) == "sendMessage":
-        try:
-            # A ReplyKeyboardMarkup message owns the persistent bottom buttons.
-            # Never register it for cleanup, otherwise deleting it hides Start/Support.
-            if isinstance(getattr(method, "reply_markup", None), ReplyKeyboardMarkup):
-                return result
-            chat_id = int(method.chat_id)
-            message_id = getattr(result, "message_id", None)
-            if message_id is not None:
+    try:
+        # Keep the message that installs the persistent Start/Support keyboard.
+        if isinstance(getattr(method, "reply_markup", None), ReplyKeyboardMarkup):
+            return result
+
+        # Track text, media, and other methods returning Message objects.
+        # Some methods (for example editMessageText with inline mode) return bool
+        # and cannot provide a chat/message ID here.
+        messages = result if isinstance(result, (list, tuple)) else [result]
+        for sent_message in messages:
+            message_id = getattr(sent_message, "message_id", None)
+            result_chat = getattr(sent_message, "chat", None)
+            chat_id = getattr(result_chat, "id", None) or getattr(method, "chat_id", None)
+            if message_id is not None and chat_id is not None:
                 await remember_bot_message(chat_id, message_id)
-        except (TypeError, ValueError, AttributeError):
-            pass
-        except Exception as exc:
-            print(f"Outgoing message tracking failed: {str(exc)[:160]}")
+    except (TypeError, ValueError, AttributeError):
+        pass
+    except Exception as exc:
+        print(f"Outgoing message tracking failed: {str(exc)[:160]}")
     return result
 
 
