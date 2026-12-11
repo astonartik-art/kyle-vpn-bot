@@ -1033,7 +1033,8 @@ async def admin_orders(callback: CallbackQuery):
         "payment_reported": "🔔 Клиент сообщил об оплате — нужна проверка",
         "processing": "⚙️ Выдаётся VPN",
         "paid": "✅ Оплачена и VPN выдан",
-        "rejected": "❌ Отклонена"
+        "rejected": "❌ Отклонена",
+        "cancelled": "❌ Отменено"
     }
 
     async with aiosqlite.connect(DB_NAME) as db:
@@ -2685,7 +2686,7 @@ async def regular_buy(callback: CallbackQuery):
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
         [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{order_id}")],
-        [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"buy_{key}")],
+        [InlineKeyboardButton(text="❌ Отменить заказ", callback_data=f"order_cancel_{order_id}")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
     await callback.message.edit_text(
@@ -2703,6 +2704,52 @@ async def regular_buy(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer("Заявка создана.")
+
+
+@dp.callback_query(F.data.startswith("order_cancel_"))
+async def cancel_manual_order(callback: CallbackQuery):
+    try:
+        order_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректный номер заказа.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT tariff_key, status FROM manual_orders WHERE id = ? AND tg_id = ?",
+            (order_id, callback.from_user.id)
+        )
+        order = await cursor.fetchone()
+        if not order:
+            await callback.answer("Заказ не найден.", show_alert=True)
+            return
+        if order["status"] != "awaiting_payment":
+            await callback.answer("Этот заказ уже нельзя отменить.", show_alert=True)
+            return
+        cursor = await db.execute(
+            "UPDATE manual_orders SET status = 'cancelled' "
+            "WHERE id = ? AND tg_id = ? AND status = 'awaiting_payment'",
+            (order_id, callback.from_user.id)
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заказ уже обработан.", show_alert=True)
+            return
+        await db.commit()
+
+    await callback.message.edit_text(
+        "❌ <b>ЗАКАЗ ОТМЕНЁН</b>\\n"
+        " ━━━━━━━━━━━━━ \\n"
+        f"Заявка: <code>#{order_id}</code>\\n"
+        "Перевод по этому заказу больше не ожидается. Если захочешь купить VPN, выбери тариф заново.",
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Вернуться к тарифам", callback_data="shop"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer("Заказ отменён.")
 
 
 @dp.callback_query(F.data.startswith("bonus_buy_"))
@@ -3853,6 +3900,7 @@ async def payment_history(callback: CallbackQuery):
         "processing": "⚙️ Обрабатывается",
         "failed": "❌ Не выполнен",
         "rejected": "🚫 Отклонён",
+        "cancelled": "Отменено",
     }
 
     async with aiosqlite.connect(DB_NAME) as db:
