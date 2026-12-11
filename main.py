@@ -83,11 +83,11 @@ def main_menu():
 
 
 def main_menu_text():
-    # Clean premium welcome screen: no uneven box borders or fragile spacing.
+    # Compact framed KYLE VPN welcome banner, kept monospaced for clean alignment.
     lines = [
-        "✦ <b>KYLE VPN</b> ✦",
-        "<code>PREMIUM VPN SERVICE</code>",
-        "━━━━━━━━━━━━━━━━━━━━",
+        "<pre>╭━━━ K Y L E   V P N ━━━\n"
+        "  PREMIUM VPN SERVICE\n"
+        "╰━━━━━━━━━━━━━</pre>",
         "",
         "Добро пожаловать!",
         "<i>Твой интернет — свободнее, подключение — под контролем.</i>",
