@@ -4120,8 +4120,10 @@ def wheel_menu_keyboard(free_available):
             InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel_free_wait"),
             InlineKeyboardButton(text="💰 За 10 ₽", callback_data="wheel_spin_paid")
         ],
-        [InlineKeyboardButton(text="📜 История", callback_data="wheel_history")],
-        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        [
+            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus"),
+            InlineKeyboardButton(text="📜 История", callback_data="wheel_history")
+        ]
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
