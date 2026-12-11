@@ -1808,7 +1808,9 @@ async def daily_bonus_status(tg_id):
     if last_date == today:
         return False, min(max(int(row[1] or 1), 1), 7), 0
     if last_date == today - timedelta(days=1):
-        next_streak = min(max(int(row[1] or 1) + 1, 1), 7)
+        next_streak = int(row[1] or 1) + 1
+        if next_streak > 7:
+            next_streak = 1
     else:
         next_streak = 1
     return True, next_streak, DAILY_BONUS_REWARDS[next_streak - 1]
@@ -1873,7 +1875,9 @@ async def daily_bonus_claim(callback: CallbackQuery):
                 await callback.answer("Сегодня ты уже забрал ежедневный бонус!", show_alert=True)
                 return
             if last_date == today - timedelta(days=1):
-                streak = min(max(int(row[1] or 1) + 1, 1), 7)
+                streak = int(row[1] or 1) + 1
+                if streak > 7:
+                    streak = 1
         reward = DAILY_BONUS_REWARDS[streak - 1]
         await db.execute(
             """
