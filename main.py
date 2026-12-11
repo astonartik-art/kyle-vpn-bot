@@ -68,6 +68,7 @@ def main_menu():
             InlineKeyboardButton(text="🎁 Пробный доступ", callback_data="trial")
         ],
         [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
+        [InlineKeyboardButton(text="🎁 Мои подарки", callback_data="my_gifts")],
         [
             InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
             InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
@@ -1452,6 +1453,159 @@ async def gift_regular_buy(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.answer("Заявка на подарок создана.")
+
+
+@dp.callback_query(F.data == "my_gifts")
+async def my_gifts(callback: CallbackQuery):
+    buyer_id = callback.from_user.id
+    now = datetime.now(timezone.utc)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, code, tariff_key, amount, status, created_at,
+                   expires_at, redeemed_at
+            FROM gift_orders
+            WHERE buyer_tg_id = ?
+            ORDER BY id DESC
+            LIMIT 20
+            """,
+            (buyer_id,)
+        )
+        gifts = await cursor.fetchall()
+
+    if not gifts:
+        await callback.message.edit_text(
+            "🎁 <b>МОИ ПОДАРКИ</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Здесь будут отображаться подарочные подписки, которые ты оформил.\n\n"
+            "Пока подарков нет — самое время порадовать друга!",
+            reply_markup=navigation_menu(extra_rows=[[
+                InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")
+            ]]),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    lines = [
+        "🎁 <b>МОИ ПОДАРКИ</b>",
+        "━━━━━━━━━━━━━━━━━━"
+    ]
+    rows = []
+    expired_ids = []
+
+    for gift in gifts:
+        tariff = TARIFFS.get(gift["tariff_key"], {})
+        tariff_name = tariff.get("name", "VPN")
+        status = gift["status"]
+
+        if status == "available" and gift["expires_at"]:
+            try:
+                expiry = datetime.fromisoformat(gift["expires_at"])
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                if expiry <= now:
+                    status = "expired"
+                    expired_ids.append(gift["id"])
+            except ValueError:
+                pass
+
+        status_labels = {
+            "pending_payment": "🕓 Ожидает оплаты",
+            "available": "🟢 Ожидает активации",
+            "redeeming": "⚙️ Активируется",
+            "redeemed": "✅ Активирован",
+            "expired": "⌛ Срок действия истёк",
+            "rejected": "❌ Оплата отклонена"
+        }
+        lines.extend([
+            "",
+            f"<b>Подарок #{gift['id']} · {escape(tariff_name)}</b>",
+            f"💳 Стоимость: <b>{int(gift['amount'])} ₽</b>",
+            f"📅 Покупка: {format_date(gift['created_at'])}",
+            f"Статус: <b>{status_labels.get(status, 'Статус уточняется')}</b>"
+        ])
+        if status == "redeemed" and gift["redeemed_at"]:
+            lines.append(f"🎉 Активирован: {format_date(gift['redeemed_at'])}")
+        elif status == "available":
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"🔗 Получить ссылку · #{gift['id']}",
+                    callback_data=f"gift_link_{gift['id']}"
+                )
+            ])
+
+    if expired_ids:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.executemany(
+                "UPDATE gift_orders SET status = 'expired' WHERE id = ? AND status = 'available'",
+                [(gift_id,) for gift_id in expired_ids]
+            )
+            await db.commit()
+
+    rows.append([InlineKeyboardButton(text="🎁 Подарить ещё", callback_data="gift_shop")])
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=rows),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_link_"))
+async def gift_link_again(callback: CallbackQuery):
+    try:
+        gift_id = int(callback.data.replace("gift_link_", "", 1))
+    except ValueError:
+        await callback.answer("Некорректный номер подарка.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM gift_orders WHERE id = ? AND buyer_tg_id = ?",
+            (gift_id, callback.from_user.id)
+        )
+        gift = await cursor.fetchone()
+
+    if not gift or gift["status"] != "available":
+        await callback.answer("Ссылка недоступна: подарок уже активирован или ожидает оплаты.", show_alert=True)
+        return
+
+    if gift["expires_at"]:
+        try:
+            expiry = datetime.fromisoformat(gift["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if expiry <= datetime.now(timezone.utc):
+                async with aiosqlite.connect(DB_NAME) as db:
+                    await db.execute(
+                        "UPDATE gift_orders SET status = 'expired' WHERE id = ? AND status = 'available'",
+                        (gift_id,)
+                    )
+                    await db.commit()
+                await callback.answer("Срок действия подарка истёк.", show_alert=True)
+                return
+        except ValueError:
+            await callback.answer("Не удалось проверить срок подарка. Напиши в поддержку.", show_alert=True)
+            return
+
+    tariff = TARIFFS.get(gift["tariff_key"], {})
+    link = await make_gift_link(gift["code"])
+    await callback.message.edit_text(
+        "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ К ОТПРАВКЕ</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"📦 Тариф: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
+        f"📅 Куплен: <b>{format_date(gift['created_at'])}</b>\n"
+        "⏳ Ссылка действует 30 дней с момента покупки.\n\n"
+        f"🔗 <code>{escape(link)}</code>\n\n"
+        "Отправь ссылку другу — он сможет активировать подарок в боте.",
+        reply_markup=gift_share_keyboard(link),
+        parse_mode="HTML"
+    )
+    await callback.answer("Ссылка на подарок готова!")
 
 
 @dp.callback_query(F.data.startswith("gift_redeem_"))
