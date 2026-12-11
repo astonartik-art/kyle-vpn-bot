@@ -3327,7 +3327,7 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "🧣 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        "<b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         "Поможем разобраться с ботом, подключением и подпиской.\n\n"
         "💬 Нажми кнопку ниже, чтобы связаться с нашей поддержкой.\n"
