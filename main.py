@@ -1139,7 +1139,7 @@ async def start(message: Message):
         parse_mode="HTML"
     )
     await message.answer(
-        "Выбери нужный раздел:",
+        "✦ KYLE VPN",
         reply_markup=main_menu()
     )
     
@@ -1156,7 +1156,7 @@ async def start_from_button(callback: CallbackQuery):
         parse_mode="HTML"
     )
     await callback.message.answer(
-        "Выбери нужный раздел:",
+        "✦ KYLE VPN",
         reply_markup=main_menu()
     )
 
