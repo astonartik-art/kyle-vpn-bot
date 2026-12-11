@@ -73,11 +73,11 @@ def main_menu():
     # Compact premium-style layout. Telegram controls button colors and shapes.
     rows = [
         [
-            InlineKeyboardButton(text=" Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="🛒 Купить", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text=" Кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile"),
             InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
         ],
 
