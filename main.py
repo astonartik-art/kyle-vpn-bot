@@ -1951,7 +1951,7 @@ async def gift_regular_buy(callback: CallbackQuery):
         "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
+        f"💳 К оплате: {tariff_price_html(tariff)}\n"
         f"🧾 Заявка: <code>#{manual_id}</code>\n\n"
         "Для обычной оплаты напиши в поддержку. После фактической проверки перевода "
         "бот автоматически пришлёт тебе готовую ссылку на подарок.",
@@ -2310,7 +2310,7 @@ async def buy(callback: CallbackQuery):
         "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 Стоимость: <b>{tariff['price']} ₽</b>\n"
+        f"💳 Стоимость: {tariff_price_html(tariff)}\n"
         f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
         "Выбери способ оплаты. Для оплаты бонусами на балансе должна быть вся сумма.",
         reply_markup=keyboard,
@@ -2346,7 +2346,7 @@ async def regular_buy(callback: CallbackQuery):
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
+        f"💳 К оплате: {tariff_price_html(tariff)}\n"
         f"🧾 Номер заявки: <code>#{order_id}</code>\n\n"
         "⚠️ Сейчас наблюдаются временные технические трудности на стороне платежей. "
         "Для оплаты напиши в службу поддержки. После перевода нажми «Я оплатил» — "
