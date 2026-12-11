@@ -1309,10 +1309,14 @@ async def trial(callback: CallbackQuery):
         "⏱ Срок: <b>24 часа</b>\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
         + vpn_details,
-        reply_markup=navigation_menu(extra_rows=[[
-            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-        ]]),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы",
+            extra_rows=[[
+                InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
+                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+            ]]
+        ),
         parse_mode="HTML"
     )
     await callback.answer("Пробный период активирован!")
