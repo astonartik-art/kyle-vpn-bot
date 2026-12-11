@@ -185,7 +185,7 @@ def shop_menu():
         label = short_names.get(name, name[:5].upper())
         tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"{label} · {key}м · {tariff['price']}₽/{tariff['stars']}⭐",
+                text=f"{label} · {key}м · {tariff_button_price(tariff)}",
                 callback_data=f"buy_{key}"
             )
         )
