@@ -2655,9 +2655,8 @@ async def wheel_history(callback: CallbackQuery):
             lines.append(f"\n• <b>{kind}</b> — {result}\n  📅 {format_date(created_at)}")
     await callback.message.edit_text(
         "\n".join(lines),
-        reply_markup=navigation_menu(extra_rows=[[
-            InlineKeyboardButton(text="🎡 К колесу", callback_data="wheel"),
-            InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="gifts_bonus")
         ]]),
         parse_mode="HTML"
     )
