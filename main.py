@@ -57,29 +57,43 @@ def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_r
 
 
 def main_menu():
-    # Balanced two-column grid with full-width primary actions.
+    # Compact premium-style layout. Telegram controls button colors and shapes.
     return InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop"),
-            InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")
+            InlineKeyboardButton(text="🛒 Купить VPN", callback_data="shop"),
+            InlineKeyboardButton(text="🎁 Пробный доступ", callback_data="trial")
         ],
         [
-            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+            InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")
         ],
-        [InlineKeyboardButton(text="⚡ Проверить соединение", callback_data="vpn_speed_test")],
-        [InlineKeyboardButton(text="👥 Пригласить друга  ·  +1 день", callback_data="referral")],
+        [InlineKeyboardButton(text="⚡ Проверить VPN", callback_data="vpn_speed_test")],
+        [InlineKeyboardButton(text="👥 Пригласить друга · +1 день", callback_data="referral")],
         [
-            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
+            InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info"),
             InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
         ],
         [
             InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
-            InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")
+            InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")
         ],
-        [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")],
-        [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
+        [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")]
     ])
+
+
+def main_menu_text():
+    return (
+        "╭━━━ <b>K Y L E   V P N</b> ━━━╮\\n"
+        "  <b>PREMIUM VPN SERVICE</b>\\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\\n\\n"
+        "⚡ <b>СВОБОДА • СКОРОСТЬ • ЗАЩИТА</b>\\n"
+        "<i>Твой личный центр управления интернетом.</i>\\n\\n"
+        "┌ <b>ТВОИ ВОЗМОЖНОСТИ</b>\\n"
+        "│ 🎁 24 часа пробного доступа\\n"
+        "│ 👥 +1 день за приглашённого друга\\n"
+        "└ 🔒 Управление подпиской в одном месте\\n\\n"
+        "<b>ВЫБЕРИ ДЕЙСТВИЕ НИЖЕ</b>  ↓"
+    )
 
 
 def shop_menu():
@@ -556,16 +570,7 @@ async def start(message: Message):
         referrer_id
     )
 
-    welcome = (
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>СВОБОДА. СКОРОСТЬ. ЗАЩИТА.</b>\n\n"
-        "Твой личный центр управления VPN.\n"
-        "Подписка, подключения и бонусы — в одном месте.\n\n"
-        "┌ 🎁 <b>24 часа</b> пробного доступа\n"
-        "└ 👥 <b>+1 день</b> за приглашённого друга\n\n"
-        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
-    )
+    welcome = main_menu_text()
 
     if rewarded:
         welcome += "\n\n🎉 Твой друг пригласил тебя в KYLE VPN!"
@@ -586,16 +591,7 @@ async def start_from_button(callback: CallbackQuery):
     except Exception as exc:
         print(f"Start message cleanup skipped: {str(exc)[:160]}")
     await register_user(callback.from_user)
-    welcome = (
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>СВОБОДА. СКОРОСТЬ. ЗАЩИТА.</b>\n\n"
-        "Твой личный центр управления VPN.\n"
-        "Подписка, подключения и бонусы — в одном месте.\n\n"
-        "┌ 🎁 <b>24 часа</b> пробного доступа\n"
-        "└ 👥 <b>+1 день</b> за приглашённого друга\n\n"
-        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
-    )
+    welcome = main_menu_text()
     await callback.message.answer(
         welcome,
         reply_markup=main_menu(),
@@ -606,11 +602,7 @@ async def start_from_button(callback: CallbackQuery):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
-        "🛡 <b>K Y L E   V P N</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
-        "Управляй подпиской и подключениями.\n"
-        "Все возможности сервиса — ниже  ↓",
+        main_menu_text(),
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
