@@ -133,7 +133,8 @@ def tariff_price_html(tariff):
     return '<b>' + str(tariff['price']) + ' ₽</b>'
 
 def tariff_button_price(tariff):
-    return str(tariff['price']) + '₽ 🏷️'
+    price = str(tariff['price']) + '₽'
+    return price + ' 🏷️' if tariff['price'] == 99 else price
 
 def shop_menu():
     short_names = {
