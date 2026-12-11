@@ -442,6 +442,17 @@ async def init_db():
             )
         """)
 
+        # IDs of bot messages are persisted so /start can clean old screens,
+        # including after a Railway restart.
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS bot_messages_to_cleanup (
+                chat_id INTEGER NOT NULL,
+                message_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (chat_id, message_id)
+            )
+        """)
+
         await db.commit()
 
 
@@ -1004,9 +1015,70 @@ async def xui_get_inbound():
     }
 
 
+async def remember_bot_message(chat_id, message_id):
+    """Persist an outgoing bot message so it can be removed on the next /start."""
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "INSERT OR IGNORE INTO bot_messages_to_cleanup (chat_id, message_id) VALUES (?, ?)",
+                (int(chat_id), int(message_id))
+            )
+            await db.commit()
+    except Exception as exc:
+        print(f"Could not remember bot message {message_id}: {str(exc)[:160]}")
+
+
+async def cleanup_previous_bot_messages(chat_id):
+    """Delete previously tracked bot messages from this private chat."""
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT message_id FROM bot_messages_to_cleanup WHERE chat_id = ? ORDER BY message_id",
+            (int(chat_id),)
+        )
+        rows = await cursor.fetchall()
+        await db.execute(
+            "DELETE FROM bot_messages_to_cleanup WHERE chat_id = ?",
+            (int(chat_id),)
+        )
+        await db.commit()
+
+    deleted = 0
+    for (message_id,) in rows:
+        try:
+            await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
+            deleted += 1
+        except Exception as exc:
+            # Already deleted, too old, or no longer accessible: continue cleanup.
+            print(f"Message cleanup skipped ({message_id}): {str(exc)[:120]}")
+    return deleted
+
+
+async def track_outgoing_messages(make_request, bot_instance, method):
+    """Aiogram session middleware: remember every successfully sent bot message."""
+    result = await make_request(bot_instance, method)
+    if getattr(method, "__api_method__", None) == "sendMessage":
+        try:
+            chat_id = int(method.chat_id)
+            message_id = getattr(result, "message_id", None)
+            if message_id is not None:
+                await remember_bot_message(chat_id, message_id)
+        except (TypeError, ValueError, AttributeError):
+            pass
+        except Exception as exc:
+            print(f"Outgoing message tracking failed: {str(exc)[:160]}")
+    return result
+
+
 @dp.message(CommandStart())
 @dp.message(F.text == "▶️ Start")
 async def start(message: Message):
+    # Remove old bot screens first, then remove the /start/Start trigger itself.
+    await cleanup_previous_bot_messages(message.chat.id)
+    try:
+        await message.delete()
+    except Exception as exc:
+        print(f"Start command cleanup skipped: {str(exc)[:120]}")
+
     referrer_id = None
 
     parts = (message.text or "").split(maxsplit=1)
@@ -1065,11 +1137,7 @@ async def start(message: Message):
 @dp.callback_query(F.data == "start_button")
 async def start_from_button(callback: CallbackQuery):
     await callback.answer("Обновляю главное меню…")
-    # Удаляем предыдущее сообщение бота с кнопкой Start, чтобы не копить экраны.
-    try:
-        await callback.message.delete()
-    except Exception as exc:
-        print(f"Start message cleanup skipped: {str(exc)[:160]}")
+    await cleanup_previous_bot_messages(callback.message.chat.id)
     await register_user(callback.from_user)
     welcome = main_menu_text()
     await callback.message.answer(
@@ -5997,6 +6065,10 @@ async def main():
         raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
 
     await init_db()
+
+    # Track all outgoing text messages so the next /start can clear the chat.
+    bot.session.middleware.register(track_outgoing_messages)
+
     api_runner = await start_miniapp_api()
 
     await bot.set_my_commands([
