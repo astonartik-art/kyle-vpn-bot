@@ -3456,7 +3456,8 @@ async def connection(callback: CallbackQuery):
                 callback.from_user.id, expiry
             )
             vpn_details = (
-                "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
+                f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
+                "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
                 if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
             )
             text = (
@@ -3477,9 +3478,7 @@ async def connection(callback: CallbackQuery):
 
         await callback.message.edit_text(
             text,
-            reply_markup=navigation_menu(extra_rows=(
-                [[happ_import_button(vpn_link)]] if active and vpn_link else []
-            ) + [[
+            reply_markup=navigation_menu(extra_rows=[[
                 InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
                 InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
             ]]),
