@@ -5,6 +5,7 @@ import sqlite3
 import secrets
 import aiosqlite
 import aiohttp
+from aiohttp import web
 import json
 import uuid
 from urllib.parse import quote, urlencode
@@ -21,15 +22,20 @@ from aiogram.types import (
     InlineKeyboardButton,
     BotCommand,
     LabeledPrice,
-    PreCheckoutQuery
+    PreCheckoutQuery,
+    WebAppInfo,
+    ReplyKeyboardMarkup,
+    KeyboardButton
 )
 
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+MINIAPP_API_SECRET = os.getenv("MINIAPP_API_SECRET", "")
 DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
 LEGACY_DB_NAME = os.path.join(os.getcwd(), "kyle_vpn.db")
-REFERRAL_REWARD_DAYS = 1
+REFERRAL_REWARD_RUBLES = 10
 
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
@@ -37,64 +43,156 @@ dp = Dispatcher()
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "1 месяц", "price": 149, "stars": 100, "days": 30},
-    "3": {"name": "3 месяца", "price": 399, "stars": 270, "days": 90},
-    "6": {"name": "6 месяцев", "price": 699, "stars": 470, "days": 180},
-    "12": {"name": "12 месяцев", "price": 1199, "stars": 800, "days": 365},
+    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 59, "days": 30},
+    "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 125, "days": 60},
+    "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 179, "days": 90},
+    "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 224, "days": 120},
+    "5": {"name": "ADVANCED · 5 месяцев", "price": 599, "stars": 269, "days": 150},
+    "6": {"name": "PREMIUM · 6 месяцев", "price": 699, "stars": 314, "days": 180},
+    "7": {"name": "EXPERT · 7 месяцев", "price": 799, "stars": 359, "days": 210},
+    "8": {"name": "PRO · 8 месяцев", "price": 899, "stars": 404, "days": 240},
+    "9": {"name": "VIP · 9 месяцев", "price": 949, "stars": 427, "days": 270},
+    "10": {"name": "MAX · 10 месяцев", "price": 1049, "stars": 472, "days": 300},
+    "12": {"name": "ULTRA · 12 месяцев", "price": 1199, "stars": 539, "days": 365},
+    "15": {"name": "LEGEND · 15 месяцев", "price": 1399, "stars": 629, "days": 450},
+    "18": {"name": "ELITE · 18 месяцев", "price": 1599, "stars": 719, "days": 540},
+    "24": {"name": "INFINITY · 24 месяца", "price": 1999, "stars": 899, "days": 720},
 }
+
+
+def persistent_bottom_keyboard():
+    return ReplyKeyboardMarkup(
+        keyboard=[
+            [KeyboardButton(text="▶️ Start"), KeyboardButton(text="🆘 Поддержка")]
+        ],
+        resize_keyboard=True,
+        is_persistent=True
+    )
 
 
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
     rows.append([
         InlineKeyboardButton(text=back_text, callback_data=back_callback),
-        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
-    ])
-    rows.append([
-        InlineKeyboardButton(text="▶️ Start", callback_data="start_button")
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def main_menu():
-    # Balanced two-column grid with full-width primary actions.
-    return InlineKeyboardMarkup(inline_keyboard=[
+    # Premium compact layout; Telegram controls the actual button styling.
+    rows = [
         [
-            InlineKeyboardButton(text="🛒 Купить подписку", callback_data="shop"),
-            InlineKeyboardButton(text="🎁 Пробный период", callback_data="trial")
+            InlineKeyboardButton(text="✦ Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+            InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
         ],
-        [InlineKeyboardButton(text="👥 Пригласить друга  ·  +1 день", callback_data="referral")],
-        [
-            InlineKeyboardButton(text="🎟 Промокоды", callback_data="promo_info"),
-            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
-        ],
-        [
-            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
-            InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")
-        ],
-        [InlineKeyboardButton(text="📄 Правила использования", url="https://kyle-vpn-site.vercel.app/terms.html")],
-        [InlineKeyboardButton(text="▶️ Start", callback_data="start_button")]
-    ])
+    ]
+    if WEBAPP_URL:
+        rows.insert(0, [
+            InlineKeyboardButton(
+                text="✧ Открыть KYLE VPN",
+                web_app=WebAppInfo(url=WEBAPP_URL)
+            )
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
+
+def main_menu_text():
+    lines = [
+        "<pre>━━ KYLE VPN ━━\\n PREMIUM SERVICE</pre>",
+        "",
+        "╭───────────────",
+        "│ <b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
+        "│ Быстро. Надёжно. Без лишних границ.",
+        "╰───────────────",
+        "",
+        "<b>✦ ПРЕИМУЩЕСТВА KYLE VPN</b>",
+        "│ 🎁  24 часа пробного доступа",
+        "│ 🪙  +10 ₽ за приглашённого друга",
+        "│ 💸  5% кэшбэка за покупку тарифа",
+        "│ 🎁  Возможность подарить VPN",
+        "│ 🎡  Колесо фортуны",
+        "│ 🔐  Защищённое подключение",
+        "│ ⚡  Высокая скорость",
+        "│ 📶  Стабильное соединение",
+        "│ 💎  Премиальное качество",
+        "",
+        "━━━━━━━━━━━━━━━━",
+        "<b>ВЫБИРАЙ СВОЙ РАЗДЕЛ</b>",
+        "Нажми на нужную кнопку ниже  <b>↓</b>"
+    ]
+    return chr(10).join(lines)
+
+
+def tariff_price_html(tariff):
+    return '<b>' + str(tariff['price']) + ' ₽</b>'
+
+def tariff_checkout_price_html(tariff):
+    if tariff['price'] == 99:
+        return '<s>149 ₽</s> <b>99 ₽</b>'
+    if tariff['price'] == 399:
+        return '<s>599 ₽</s> <b>399 ₽</b>'
+    return tariff_price_html(tariff)
+
+def tariff_button_price(tariff):
+    price = str(tariff['price']) + '₽'
+    stickers = {
+        279: ' 🎯',
+        499: ' 🚀',
+        599: ' ⭐',
+        699: ' 👑',
+        799: ' 💠',
+        899: ' ⚡',
+        949: ' 🏆',
+        1049: ' 💫',
+        1199: ' 💎',
+        1399: ' 🥇',
+        1599: ' 🌟',
+        1999: ' ♾️',
+    }
+    if tariff['price'] == 99:
+        return price + ' 🏷️'
+    if tariff['price'] == 399:
+        return price + ' 🔥'
+    return price + stickers.get(tariff['price'], '')
 
 def shop_menu():
+    short_names = {
+        "STANDARD": "STD",
+        "COMFORT": "COMF",
+        "OPTIMUM": "OPT",
+        "PLUS": "PLUS",
+        "ADVANCED": "ADV",
+        "PREMIUM": "PREM",
+        "EXPERT": "EXP",
+        "PRO": "PRO",
+        "VIP": "VIP",
+        "MAX": "MAX",
+        "ULTRA": "ULTRA",
+        "LEGEND": "LEG",
+        "ELITE": "ELITE",
+        "INFINITY": "INF",
+    }
     rows = []
-    items = list(TARIFFS.items())
-    for index in range(0, len(items), 2):
-        rows.append([
+    tariff_buttons = []
+    for key, tariff in TARIFFS.items():
+        name = tariff["name"].split(" · ")[0]
+        label = short_names.get(name, name[:5].upper())
+        tariff_buttons.append(
             InlineKeyboardButton(
-                text=f"{tariff['name']}  ·  {tariff['price']} ₽",
+                text=f"{label} · {key}м · {tariff_button_price(tariff)}",
                 callback_data=f"buy_{key}"
             )
-            for key, tariff in items[index:index + 2]
-        ])
+        )
+    for index in range(0, len(tariff_buttons), 2):
+        rows.append(tariff_buttons[index:index + 2])
     rows.append([
         InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
-        InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -209,6 +307,125 @@ async def init_db():
             )
         """)
 
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS gift_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL UNIQUE,
+                buyer_tg_id INTEGER NOT NULL,
+                tariff_key TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                payment_method TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending_payment',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expires_at TEXT,
+                redeemed_by INTEGER,
+                redeemed_at TEXT
+            )
+        """)
+
+        manual_columns_cursor = await db.execute("PRAGMA table_info(manual_orders)")
+        manual_columns = {row[1] for row in await manual_columns_cursor.fetchall()}
+        if "order_type" not in manual_columns:
+            await db.execute("ALTER TABLE manual_orders ADD COLUMN order_type TEXT NOT NULL DEFAULT 'subscription'")
+        if "gift_order_id" not in manual_columns:
+            await db.execute("ALTER TABLE manual_orders ADD COLUMN gift_order_id INTEGER")
+
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS bonus_transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS referral_purchase_rewards (
+                invitee_tg_id INTEGER PRIMARY KEY,
+                referrer_tg_id INTEGER NOT NULL,
+                amount INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS cashback_rewards (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_type TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                tg_id INTEGER NOT NULL,
+                purchase_amount INTEGER NOT NULL,
+                cashback_amount INTEGER NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(source_type, source_id)
+            )
+        """)
+        # Не выдаём новую награду за друзей, которые оплатили подписку до запуска реферальной программы 2.0.
+        await db.execute("""
+            INSERT OR IGNORE INTO referral_purchase_rewards
+                (invitee_tg_id, referrer_tg_id, amount)
+            SELECT u.tg_id, u.referred_by, 0
+            FROM users u
+            WHERE u.referred_by IS NOT NULL
+              AND (
+                  EXISTS (
+                      SELECT 1 FROM payments p
+                      WHERE p.tg_id = u.tg_id AND p.status = 'paid'
+                  )
+                  OR EXISTS (
+                      SELECT 1 FROM manual_orders mo
+                      WHERE mo.tg_id = u.tg_id
+                        AND mo.status = 'paid'
+                        AND mo.order_type = 'subscription'
+                  )
+              )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS bonus_orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                tariff_key TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'processing',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                completed_at TEXT
+            )
+        """)
+        bonus_order_columns_cursor = await db.execute("PRAGMA table_info(bonus_orders)")
+        bonus_order_columns = {row[1] for row in await bonus_order_columns_cursor.fetchall()}
+        if "source_message_id" not in bonus_order_columns:
+            await db.execute("ALTER TABLE bonus_orders ADD COLUMN source_message_id INTEGER")
+        # Один экран может быть переиспользован для разных тарифов.
+        # Защищаем от повтора только сочетание пользователь + экран + тариф.
+        await db.execute("DROP INDEX IF EXISTS idx_bonus_orders_source_message")
+        await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_source_message_tariff "
+            "ON bonus_orders(tg_id, source_message_id, tariff_key) "
+            "WHERE source_message_id IS NOT NULL"
+        )
+        await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_bonus_orders_one_processing "
+            "ON bonus_orders(tg_id) WHERE status = 'processing'"
+        )
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS wheel_spins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                spin_type TEXT NOT NULL,
+                prize INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute(
+            "CREATE INDEX IF NOT EXISTS idx_wheel_spins_user_type ON wheel_spins(tg_id, spin_type, id)"
+        )
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS daily_bonus_claims (
+                tg_id INTEGER PRIMARY KEY,
+                last_claim_date TEXT NOT NULL,
+                streak INTEGER NOT NULL DEFAULT 1
+            )
+        """)
+
         await db.commit()
 
 
@@ -244,59 +461,132 @@ async def register_user(user, referrer_id=None):
         rewarded = False
 
         if is_new and referrer_exists:
-            cursor = await db.execute(
-                "SELECT subscription_until FROM users WHERE tg_id = ?",
-                (referrer_id,)
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (REFERRAL_REWARD_RUBLES, referrer_id)
             )
-            referrer = await cursor.fetchone()
-            now = datetime.now(timezone.utc)
-            start_at = now
-
-            if referrer and referrer[0]:
-                try:
-                    current_end = datetime.fromisoformat(referrer[0])
-                    if current_end > now:
-                        start_at = current_end
-                except ValueError:
-                    pass
-
-            new_end = start_at + timedelta(days=REFERRAL_REWARD_DAYS)
-            await db.execute("""
-                UPDATE users
-                SET subscription_until = ?
-                WHERE tg_id = ?
-            """, (new_end.isoformat(), referrer_id))
-
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (referrer_id, REFERRAL_REWARD_RUBLES, "Приглашение нового пользователя")
+            )
             rewarded = True
 
         await db.commit()
 
-    # Keep the 3X-UI client expiry in sync with the database after referral rewards.
-    # This also re-enables a previously expired client when the bonus starts a new day.
     if rewarded:
         try:
-            vpn_link, vpn_error = await vpn_link_or_error(referrer_id, new_end)
-            if vpn_link:
-                await bot.send_message(
-                    referrer_id,
-                    "🎉 <b>Тебе начислен бонус за приглашение!</b>\n"
-                    f"➕ +{REFERRAL_REWARD_DAYS} день подписки.\n"
-                    f"📅 Действует до: <b>{format_date(new_end.isoformat())}</b>\n\n"
-                    "🔗 Обновлённая ссылка для Happy:\n"
-                    f"<code>{escape(vpn_link)}</code>",
-                    parse_mode="HTML"
-                )
-            else:
-                print(f"Referral VPN sync failed for {referrer_id}: {vpn_error}")
-                await bot.send_message(
-                    referrer_id,
-                    "🎉 Тебе начислен +1 день подписки за приглашение!\n"
-                    "Открой «Мои подключения», чтобы обновить VPN-ссылку."
-                )
+            inviter = await get_user(referrer_id)
+            current_balance = int(inviter["balance"] or 0) if inviter else REFERRAL_REWARD_RUBLES
+            await bot.send_message(
+                referrer_id,
+                "🎉 <b>Бонус за приглашение начислен!</b>\n"
+                f"➕ На баланс добавлено: <b>+{REFERRAL_REWARD_RUBLES} ₽</b>\n"
+                f"💰 Твой баланс: <b>{current_balance} ₽</b>\n\n"
+                "Бонус можно потратить на покупку VPN-тарифа.",
+                parse_mode="HTML"
+            )
         except Exception as exc:
             print(f"Referral reward notification failed for {referrer_id}: {str(exc)[:200]}")
 
     return rewarded
+
+
+async def award_cashback(db, tg_id, purchase_amount, source_type, source_id):
+    """Начисляет 5% кэшбэка за денежную покупку подписки, не допуская повторов."""
+    purchase_amount = int(purchase_amount or 0)
+    cashback_amount = (purchase_amount * 5 + 50) // 100
+    if purchase_amount <= 0 or cashback_amount <= 0:
+        return None
+
+    cursor = await db.execute(
+        """
+        INSERT OR IGNORE INTO cashback_rewards
+            (source_type, source_id, tg_id, purchase_amount, cashback_amount)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+        (source_type, str(source_id), tg_id, purchase_amount, cashback_amount)
+    )
+    if cursor.rowcount != 1:
+        return None
+
+    await db.execute(
+        "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+        (cashback_amount, tg_id)
+    )
+    await db.execute(
+        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+        (tg_id, cashback_amount, f"Кэшбэк 5% за покупку подписки #{source_id}")
+    )
+    cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+    row = await cursor.fetchone()
+    return cashback_amount, int(row[0] or 0) if row else cashback_amount
+
+
+async def notify_cashback(tg_id, cashback_amount, balance):
+    try:
+        await bot.send_message(
+            tg_id,
+            "💸 <b>ТЕБЕ НАЧИСЛЕН КЭШБЭК KYLE VPN!</b>\n"
+            f"🎁 Возвращено на бонусный баланс: <b>+{cashback_amount} ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+            "Используй бонусы при следующей покупке подписки!",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Cashback notification failed for {tg_id}: {str(exc)[:180]}")
+
+
+async def award_referral_purchase_bonus(db, invitee_tg_id):
+    """Начисляет пригласившему +20 ₽ за первую подтверждённую денежную покупку друга."""
+    cursor = await db.execute(
+        "SELECT referred_by FROM users WHERE tg_id = ?",
+        (invitee_tg_id,)
+    )
+    row = await cursor.fetchone()
+    referrer_id = row[0] if row else None
+    if not referrer_id or referrer_id == invitee_tg_id:
+        return None
+
+    reward = 20
+    cursor = await db.execute(
+        """
+        INSERT OR IGNORE INTO referral_purchase_rewards
+            (invitee_tg_id, referrer_tg_id, amount)
+        VALUES (?, ?, ?)
+        """,
+        (invitee_tg_id, referrer_id, reward)
+    )
+    if cursor.rowcount != 1:
+        return None
+
+    await db.execute(
+        "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+        (reward, referrer_id)
+    )
+    await db.execute(
+        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+        (referrer_id, reward, f"Первая покупка приглашённого пользователя {invitee_tg_id}")
+    )
+    cursor = await db.execute(
+        "SELECT balance FROM users WHERE tg_id = ?",
+        (referrer_id,)
+    )
+    balance_row = await cursor.fetchone()
+    return referrer_id, int(balance_row[0] or 0) if balance_row else reward
+
+
+async def notify_referral_purchase_bonus(referrer_id, balance):
+    try:
+        await bot.send_message(
+            referrer_id,
+            "💸 <b>Твой друг совершил первую покупку!</b>\n"
+            "🎉 Дополнительная награда: <b>+20 ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+            "Спасибо, что помогаешь KYLE VPN расти!",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Referral purchase reward notification failed for {referrer_id}: {str(exc)[:200]}")
 
 
 async def save_user(user):
@@ -316,6 +606,17 @@ async def get_user(tg_id):
             (tg_id,)
         )
         return await cursor.fetchone()
+
+
+async def get_bonus_balance(tg_id):
+    """Единый источник бонусного баланса для всех экранов — users.balance."""
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(balance, 0) FROM users WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+        return int(row[0] or 0) if row else 0
 
 
 async def activate_subscription(tg_id, days):
@@ -357,6 +658,18 @@ def format_date(value):
         return dt.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
     except (ValueError, TypeError):
         return "Неизвестно"
+
+
+async def make_gift_link(code):
+    me = await bot.get_me()
+    return f"https://t.me/{me.username}?start=gift_{code}"
+
+
+def gift_share_keyboard(link):
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📤 Отправить подарок другу", url=f"https://t.me/share/url?url={quote(link, safe='')}&text=Тебе подарок от KYLE VPN!")],
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+    ])
 
 
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
@@ -492,6 +805,19 @@ async def vpn_link_or_error(tg_id, expiry):
         return None, "Не удалось создать VPN-подключение. Напиши в поддержку."
 
 
+def happ_import_button(vpn_link):
+    return InlineKeyboardButton(
+        text="🚀 ОТКРЫТЬ В HAPP",
+        url=f"happ://add/{quote(vpn_link, safe='')}"
+    )
+
+
+def main_menu_with_happ(vpn_link):
+    markup = main_menu()
+    markup.inline_keyboard.insert(0, [happ_import_button(vpn_link)])
+    return markup
+
+
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
 XUI_API_TOKEN = os.getenv("XUI_API_TOKEN") or ""
 XUI_INBOUND_ID = os.getenv("XUI_INBOUND_ID") or "1"
@@ -539,39 +865,60 @@ async def xui_get_inbound():
 
 
 @dp.message(CommandStart())
+@dp.message(F.text == "▶️ Start")
 async def start(message: Message):
     referrer_id = None
 
     parts = (message.text or "").split(maxsplit=1)
 
+    gift_code = None
     if len(parts) > 1 and parts[1].startswith("ref_"):
         try:
             referrer_id = int(parts[1][4:])
         except ValueError:
             pass
+    elif len(parts) > 1 and parts[1].startswith("gift_"):
+        gift_code = parts[1][5:]
 
     rewarded = await register_user(
         message.from_user,
         referrer_id
     )
 
-    welcome = (
-        "<pre>━━ KYLE VPN ━━\n"
-        " PREMIUM SERVICE</pre>\n\n"
-        "Твой личный центр управления VPN.\n"
-        "Подписка, подключения и бонусы — в одном месте.\n\n"
-        "┌ 🎁 <b>24 часа</b> пробного доступа\n"
-        "└ 👥 <b>+1 день</b> за приглашённого друга\n\n"
-        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
-    )
+    welcome = main_menu_text()
 
     if rewarded:
         welcome += "\n\n🎉 Твой друг пригласил тебя в KYLE VPN!"
+
+    if gift_code:
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute(
+                "SELECT tariff_key, status FROM gift_orders WHERE code = ?",
+                (gift_code,)
+            )
+            gift = await cursor.fetchone()
+        if gift and gift[1] == "available":
+            tariff = TARIFFS.get(gift[0], {})
+            await message.answer(
+                "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
+                "Нажми кнопку ниже, чтобы забрать подарок и активировать доступ.",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")]
+                ]),
+                parse_mode="HTML"
+            )
+            return
 
     await message.answer(
         welcome,
         reply_markup=main_menu(),
         parse_mode="HTML"
+    )
+    await message.answer(
+        "Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
     )
 
 
@@ -584,30 +931,42 @@ async def start_from_button(callback: CallbackQuery):
     except Exception as exc:
         print(f"Start message cleanup skipped: {str(exc)[:160]}")
     await register_user(callback.from_user)
-    welcome = (
-        "<pre>━━ KYLE VPN ━━\n"
-        " PREMIUM SERVICE</pre>\n\n"
-        "Твой личный центр управления VPN.\n"
-        "Подписка, подключения и бонусы — в одном месте.\n\n"
-        "┌ 🎁 <b>24 часа</b> пробного доступа\n"
-        "└ 👥 <b>+1 день</b> за приглашённого друга\n\n"
-        "<b>ВЫБЕРИ НУЖНЫЙ РАЗДЕЛ</b>  ↓"
-    )
+    welcome = main_menu_text()
     await callback.message.answer(
         welcome,
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
+    await callback.message.answer(
+        "Быстрые действия:",
+        reply_markup=persistent_bottom_keyboard()
+    )
+
+
+@dp.callback_query(F.data == "information")
+async def information_menu(callback: CallbackQuery):
+    await callback.message.edit_text(
+        "ℹ️ <b>ИНФОРМАЦИЯ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Выбери нужный раздел:",
+        reply_markup=navigation_menu(
+            back_callback="help",
+            back_text="⬅️ Назад",
+            extra_rows=[
+                [InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html")],
+                [InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")],
+                [InlineKeyboardButton(text="🔐 Приватность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
+            ]
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await callback.message.edit_text(
-        "<pre>━━ KYLE VPN ━━\n"
-        " PREMIUM SERVICE</pre>\n"
-        "<b>ТВОЙ ИНТЕРНЕТ. ТВОИ ПРАВИЛА.</b>\n\n"
-        "Управляй подпиской и подключениями.\n"
-        "Все возможности сервиса — ниже  ↓",
+        main_menu_text(),
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -621,7 +980,7 @@ async def admin_home(callback: CallbackQuery):
         return
     await callback.message.edit_text(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         "Управление KYLE VPN. Выбери действие:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [
@@ -641,7 +1000,7 @@ async def admin_home(callback: CallbackQuery):
                 InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")
             ],
             [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
-            [InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")]
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
         ]),
         parse_mode="HTML"
     )
@@ -680,7 +1039,7 @@ async def admin_orders(callback: CallbackQuery):
     total = sum(counts.values())
     lines = [
         "📋 <b>ЗАЯВКИ KYLE VPN</b>",
-        "━━━━━━━━━━━━━━━━━━",
+        " ━━━━━━━━━━━━━ ",
         f"📨 Всего создано: <b>{total}</b>",
         f"🕓 Ждут оплаты / отметки: <b>{counts.get('awaiting_payment', 0)}</b>",
         f"🔔 Пришли на проверку: <b>{counts.get('payment_reported', 0)}</b>",
@@ -738,15 +1097,19 @@ async def admin_orders(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_info")
 async def promo_info(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>ПРОМОКОДЫ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Промокоды дают дополнительные дни подписки.\n"
-        "Актуальные коды публикуются во время акций KYLE VPN.\n\n"
+        "🎟 <b>ПРАЗДНИЧНЫЕ ПРОМОКОДЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Промокоды дарят дополнительные дни подписки и приятные сюрпризы.\n"
+        "Следи за новогодними акциями KYLE VPN — впереди ещё больше подарков!\n\n"
         "Каждый код можно активировать один раз на аккаунт. "
         "У промокодов есть лимит активаций и срок действия.",
-        reply_markup=navigation_menu(extra_rows=[
-            [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
-        ]),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы",
+            extra_rows=[
+                [InlineKeyboardButton(text="✅ Активировать промокод", callback_data="promo_help")]
+            ]
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -754,15 +1117,382 @@ async def promo_info(callback: CallbackQuery):
 @dp.callback_query(F.data == "promo_help")
 async def promo_help(callback: CallbackQuery):
     await callback.message.answer(
-        "🎟 <b>АКТИВАЦИЯ ПРОМОКОДА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        "🎁 <b>АКТИВАЦИЯ ПРАЗДНИЧНОГО ПРОМОКОДА</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         "Введи команду и свой код одним сообщением:\n"
         "<code>/promo KYLE2026</code>\n\n"
         "Если код действителен, бонусные дни автоматически добавятся к подписке.",
-        reply_markup=navigation_menu(),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы"
+        ),
         parse_mode="HTML"
     )
     await callback.answer()
+
+
+@dp.message(Command("bonus_add"))
+async def admin_add_bonus(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "💰 <b>Начисление рублей на бонусный баланс</b>\n\n"
+            "Использование: <code>/bonus_add 500</code>\n"
+            "Укажи целое число рублей от 1 до 1000000.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        amount = int(parts[1])
+    except ValueError:
+        await message.answer("❌ Укажи сумму целым числом. Например: <code>/bonus_add 500</code>", parse_mode="HTML")
+        return
+
+    if amount < 1 or amount > 1_000_000:
+        await message.answer("❌ Сумма должна быть от 1 до 1 000 000 ₽.")
+        return
+
+    await save_user(message.from_user)
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        await db.execute(
+            "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+            (amount, message.from_user.id)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (message.from_user.id, amount, "Ручное начисление администратором")
+        )
+        cursor = await db.execute(
+            "SELECT balance FROM users WHERE tg_id = ?",
+            (message.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        new_balance = int(row[0] or 0) if row else amount
+        await db.commit()
+
+    await message.answer(
+        "✅ <b>Рубли успешно начислены!</b>\n"
+        f"➕ Начислено: <b>+{amount} ₽</b>\n"
+        f"💰 Текущий баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("bonus_audit"))
+async def admin_bonus_audit(message: Message):
+    """Диагностика расхождения баланса и незавершённых покупок; ничего не изменяет."""
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: <code>/bonus_audit TELEGRAM_ID</code>\n"
+            "Команда покажет баланс, сумму операций и незавершённые заказы.",
+            parse_mode="HTML"
+        )
+        return
+    try:
+        target_id = int(parts[1])
+        if target_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("❌ Укажи корректный Telegram ID.")
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(balance, 0) FROM users WHERE tg_id = ?",
+            (target_id,)
+        )
+        user_row = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM bonus_transactions WHERE tg_id = ?",
+            (target_id,)
+        )
+        ledger_row = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT id, tariff_key, amount, status, created_at FROM bonus_orders "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 8",
+            (target_id,)
+        )
+        orders = await cursor.fetchall()
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 8",
+            (target_id,)
+        )
+        transactions = await cursor.fetchall()
+
+    if not user_row:
+        await message.answer("❌ Пользователь не найден.")
+        return
+    balance = int(user_row[0] or 0)
+    ledger_total = int(ledger_row[0] or 0) if ledger_row else 0
+    lines = [
+        "🔎 <b>ПРОВЕРКА БОНУСНОГО БАЛАНСА</b>",
+        f"👤 ID: <code>{target_id}</code>",
+        f"💰 Баланс users: <b>{balance} ₽</b>",
+        f"📚 Сумма истории: <b>{ledger_total} ₽</b>",
+        f"🧾 Операций: <b>{int(ledger_row[1] or 0) if ledger_row else 0}</b>",
+        f"⚖️ Разница: <b>{balance - ledger_total} ₽</b>",
+        "",
+        "<b>Последние заказы:</b>"
+    ]
+    if orders:
+        for order_id, tariff_key, amount, status, created_at in orders:
+            lines.append(
+                f"#{order_id} · {escape(str(tariff_key))} · {amount} ₽ · "
+                f"<b>{escape(str(status))}</b> · {escape(str(created_at))}"
+            )
+    else:
+        lines.append("Заказов нет.")
+    lines.append("\n<b>Последние операции:</b>")
+    if transactions:
+        for amount, reason, created_at in transactions:
+            sign = "+" if int(amount or 0) > 0 else ""
+            lines.append(
+                f"{sign}{int(amount or 0)} ₽ · {escape(str(reason))} · {escape(str(created_at))}"
+            )
+    else:
+        lines.append("Операций нет.")
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
+
+@dp.message(Command("bonus_give"))
+async def admin_give_bonus(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(
+            "💰 <b>Начисление бонусных рублей клиенту</b>\n\n"
+            "Использование: <code>/bonus_give TELEGRAM_ID СУММА</code>\n"
+            "Пример: <code>/bonus_give 123456789 500</code>\n\n"
+            "Можно начислить от 1 до 1 000 000 ₽ существующему пользователю бота.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+        amount = int(parts[2])
+        if target_id <= 0 or not 1 <= amount <= 1_000_000:
+            raise ValueError
+    except ValueError:
+        await message.answer(
+            "❌ Проверь Telegram ID и сумму. ID должен быть положительным числом, "
+            "сумма — от 1 до 1 000 000 ₽."
+        )
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (target_id,)
+            )
+            row = await cursor.fetchone()
+            if not row:
+                await db.rollback()
+                await message.answer(
+                    "❌ Пользователь не найден в базе KYLE VPN. "
+                    "Проверь Telegram ID: клиент должен хотя бы один раз запустить бота."
+                )
+                return
+
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (amount, target_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (target_id, amount, f"Ручное начисление администратором {message.from_user.id}")
+            )
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (target_id,)
+            )
+            balance_row = await cursor.fetchone()
+            new_balance = int(balance_row[0] or 0) if balance_row else amount
+            await db.commit()
+    except Exception as exc:
+        print(f"Admin bonus transfer failed for {target_id}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось начислить бонусы. Проверь логи Railway.")
+        return
+
+    await message.answer(
+        "✅ <b>Бонусы клиенту начислены!</b>\n"
+        f"👤 Telegram ID: <code>{target_id}</code>\n"
+        f"➕ Начислено: <b>+{amount} ₽</b>\n"
+        f"💰 Новый баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            target_id,
+            "🎁 <b>Тебе начислены бонусные рубли KYLE VPN!</b>\n"
+            f"➕ Начислено: <b>+{amount} ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>\n\n"
+            "Бонусы можно использовать при покупке VPN-подписки.",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Could not notify bonus recipient {target_id}: {str(exc)[:200]}")
+
+
+@dp.message(Command("referral_reward"))
+async def admin_recover_referral_reward(message: Message):
+    """Восстанавливает пропущенные +20 ₽ за первую денежную покупку приглашённого."""
+    if not ADMIN_ID or str(message.from_user.id) != str(ADMIN_ID):
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "🎁 <b>Восстановление реферальной награды</b>\n\n"
+            "Использование: <code>/referral_reward TELEGRAM_ID_ДРУГА</code>\n"
+            "Команда проверит подтверждённую денежную покупку и начислит пригласившему "
+            "+20 ₽, только если награда ещё не выдавалась.",
+            parse_mode="HTML"
+        )
+        return
+
+    try:
+        invitee_id = int(parts[1])
+        if invitee_id <= 0:
+            raise ValueError
+    except ValueError:
+        await message.answer("❌ Укажи корректный Telegram ID приглашённого.")
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT referred_by FROM users WHERE tg_id = ?",
+                (invitee_id,)
+            )
+            invitee = await cursor.fetchone()
+            if not invitee or not invitee[0] or int(invitee[0]) == invitee_id:
+                await db.rollback()
+                await message.answer("❌ Пользователь не найден или у него нет пригласившего.")
+                return
+
+            referrer_id = int(invitee[0])
+            cursor = await db.execute(
+                """
+                SELECT
+                    EXISTS(
+                        SELECT 1 FROM payments
+                        WHERE tg_id = ? AND status = 'paid'
+                    )
+                    OR EXISTS(
+                        SELECT 1 FROM manual_orders
+                        WHERE tg_id = ? AND status = 'paid'
+                          AND order_type = 'subscription'
+                    )
+                """,
+                (invitee_id, invitee_id)
+            )
+            has_cash_purchase = bool((await cursor.fetchone())[0])
+            if not has_cash_purchase:
+                await db.rollback()
+                await message.answer(
+                    "❌ Не найдена подтверждённая денежная покупка. "
+                    "Подарочные заказы и покупки за бонусный баланс не учитываются."
+                )
+                return
+
+            cursor = await db.execute(
+                "SELECT amount FROM referral_purchase_rewards WHERE invitee_tg_id = ?",
+                (invitee_id,)
+            )
+            reward_row = await cursor.fetchone()
+            if reward_row and int(reward_row[0] or 0) >= 20:
+                await db.rollback()
+                await message.answer("ℹ️ Награда +20 ₽ за этого пользователя уже была начислена.")
+                return
+
+            if reward_row:
+                await db.execute(
+                    """
+                    UPDATE referral_purchase_rewards
+                    SET referrer_tg_id = ?, amount = 20, created_at = CURRENT_TIMESTAMP
+                    WHERE invitee_tg_id = ? AND amount = 0
+                    """,
+                    (referrer_id, invitee_id)
+                )
+                cursor = await db.execute("SELECT changes()")
+                if int((await cursor.fetchone())[0]) != 1:
+                    await db.rollback()
+                    await message.answer("⚠️ Запись награды изменилась. Повтори проверку.")
+                    return
+            else:
+                await db.execute(
+                    """
+                    INSERT INTO referral_purchase_rewards
+                        (invitee_tg_id, referrer_tg_id, amount)
+                    VALUES (?, ?, 20)
+                    """,
+                    (invitee_id, referrer_id)
+                )
+
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + 20 WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            await db.execute(
+                """
+                INSERT INTO bonus_transactions (tg_id, amount, reason)
+                VALUES (?, 20, ?)
+                """,
+                (referrer_id, f"Восстановление награды за первую покупку приглашённого {invitee_id}")
+            )
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (referrer_id,)
+            )
+            balance_row = await cursor.fetchone()
+            if not balance_row:
+                await db.rollback()
+                await message.answer("❌ Пригласивший не найден. Начисление отменено.")
+                return
+            new_balance = int(balance_row[0] or 0)
+            await db.commit()
+    except Exception as exc:
+        print(f"Referral reward recovery failed for invitee {invitee_id}: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось восстановить награду. Проверь логи Railway.")
+        return
+
+    await message.answer(
+        "✅ <b>Реферальная награда восстановлена!</b>\n"
+        f"👤 Пригласивший: <code>{referrer_id}</code>\n"
+        f"👥 Покупатель: <code>{invitee_id}</code>\n"
+        "➕ Начислено: <b>+20 ₽</b>\n"
+        f"💰 Новый баланс: <b>{new_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            referrer_id,
+            "💸 <b>Тебе восстановлена награда за первую покупку друга!</b>\n"
+            "🎉 Начислено: <b>+20 ₽</b>\n"
+            f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Referral reward recovery notification failed for {referrer_id}: {str(exc)[:200]}")
 
 
 @dp.message(Command("promo"))
@@ -845,7 +1575,7 @@ async def redeem_promo(message: Message):
 
         link, error = await vpn_link_or_error(message.from_user.id, new_end)
         result = (
-            f"\n🔗 Ссылка для Happy:\n<code>{escape(link)}</code>"
+            "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
             if link else f"\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
         )
         await message.answer(
@@ -855,7 +1585,11 @@ async def redeem_promo(message: Message):
             f"📅 Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
             + result,
             parse_mode="HTML",
-            reply_markup=navigation_menu()
+            reply_markup=navigation_menu(
+                back_callback="gifts_bonus",
+                back_text="⬅️ Подарки и бонусы",
+                extra_rows=[[happ_import_button(link)]] if link else []
+            )
         )
     except Exception as exc:
         print(f"Promo redemption failed for {message.from_user.id}: {str(exc)[:200]}")
@@ -869,7 +1603,7 @@ async def admin_promo_help(callback: CallbackQuery):
         return
     await callback.message.answer(
         "🎟 <b>УПРАВЛЕНИЕ ПРОМОКОДАМИ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         "<b>Создать:</b>\n"
         "<code>/promocreate CODE DAYS USES</code>\n"
         "Например: <code>/promocreate KYLE2026 7 100</code>\n\n"
@@ -1061,11 +1795,12 @@ async def revoke_promo_days(message: Message):
 @dp.callback_query(F.data == "shop")
 async def shop(event):
     text = (
-        "🛒 <b>ТАРИФЫ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Выбери срок подписки. Оплата производится в рублях.\n\n"
+        " <b>ТАРИФЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Выбери подходящий срок подписки и оставайся на связи.\n\n"
         "📱 До 3 одновременных подключений на одной подписке.\n"
-        "₽ После оплаты срок подписки автоматически добавится к текущему."
+        "✨ После оплаты срок автоматически добавится к текущему.\n"
+        " Надёжное подключение каждый день."
     )
 
     if isinstance(event, Message):
@@ -1098,29 +1833,196 @@ async def show_referral(event):
             (event.from_user.id,)
         )
         referrals_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM referral_purchase_rewards WHERE referrer_tg_id = ?",
+            (event.from_user.id,)
+        )
+        paid_referrals_count = (await cursor.fetchone())[0]
 
     me = await bot.get_me()
     link = f"https://t.me/{me.username}?start=ref_{event.from_user.id}"
     text = (
-        "👥 <b>ПРИГЛАШЕНИЕ ДРУЗЕЙ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Делись своей ссылкой и получай бонусы!\n\n"
-        "🎁 <b>Награда:</b> +1 день подписки за каждого нового друга.\n"
-        "🔒 Бонус начисляется один раз, когда новый пользователь впервые запускает бота по твоей ссылке.\n\n"
-        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n\n"
+        " <b>ПРИГЛАШАЙ ДРУЗЕЙ — ПОЛУЧАЙ БОНУСЫ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Приглашай друзей и получай приятные бонусы!\n\n"
+        "🎁 <b>Твои награды:</b>\n"
+        "• +10 ₽ — за регистрацию нового друга по твоей ссылке.\n"
+        "• +20 ₽ — когда друг впервые оплачивает собственную подписку деньгами.\n"
+        "🔒 Каждая награда начисляется только один раз. Покупки за бонусы и подарочные заказы не учитываются.\n"
+        "💳 Бонусные рубли можно потратить на покупку VPN-тарифа.\n\n"
+        f"👤 Приглашено друзей: <b>{referrals_count}</b>\n"
+        f"💳 Из них впервые оплатили: <b>{paid_referrals_count}</b>\n\n"
         f"🔗 <b>Твоя ссылка:</b>\n<code>{link}</code>"
     )
-    keyboard = navigation_menu(extra_rows=[[
-        InlineKeyboardButton(
-            text="📤 Поделиться приглашением",
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="📤 Поделиться",
             url=f"https://t.me/share/url?url={link}&text=Попробуй%20KYLE%20VPN!"
-        )
-    ]])
+        )],
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+    ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
         await event.answer()
+
+@dp.callback_query(F.data == "gifts_bonus")
+async def gifts_bonus(callback: CallbackQuery):
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text=" Пробник", callback_data="trial"),
+            InlineKeyboardButton(text="🎡 Колесо удачи", callback_data="wheel")
+        ],
+        [
+            InlineKeyboardButton(text="🎁 Подарить VPN", callback_data="gift_shop"),
+            InlineKeyboardButton(text="🎀 Мои подарки", callback_data="my_gifts")
+        ],
+        [InlineKeyboardButton(text="🎁 Ежедневный бонус", callback_data="daily_bonus")],
+        [InlineKeyboardButton(text="🎟 Промокод", callback_data="promo_info")],
+        [InlineKeyboardButton(text="🤝 Пригласить", callback_data="referral")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+    ])
+    await callback.message.edit_text(
+        " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
+        "✨ Выбирай, чем порадуешь себя или друзей:",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+DAILY_BONUS_REWARDS = (5, 7, 10, 12, 15, 20, 30)
+
+
+async def daily_bonus_status(tg_id):
+    today = datetime.now(timezone.utc).date()
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT last_claim_date, streak FROM daily_bonus_claims WHERE tg_id = ?",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+
+    if not row:
+        return True, 1, DAILY_BONUS_REWARDS[0]
+    try:
+        last_date = datetime.fromisoformat(row[0]).date()
+    except (TypeError, ValueError):
+        return True, 1, DAILY_BONUS_REWARDS[0]
+    if last_date == today:
+        return False, min(max(int(row[1] or 1), 1), 7), 0
+    if last_date == today - timedelta(days=1):
+        next_streak = int(row[1] or 1) + 1
+        if next_streak > 7:
+            next_streak = 1
+    else:
+        next_streak = 1
+    return True, next_streak, DAILY_BONUS_REWARDS[next_streak - 1]
+
+
+@dp.callback_query(F.data == "daily_bonus")
+async def daily_bonus_open(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+    available, streak, reward = await daily_bonus_status(callback.from_user.id)
+    balance = await get_bonus_balance(callback.from_user.id)
+    if available:
+        status = f"🎁 Сегодня доступно: <b>+{reward} ₽</b>\n🔥 День серии: <b>{streak}/7</b>"
+        claim_rows = [[InlineKeyboardButton(text=f"🎁 Забрать +{reward} ₽", callback_data="daily_bonus_claim")]]
+    else:
+        status = (
+            "✅ Сегодняшний бонус уже получен!\n"
+            f"🔥 Текущая серия: <b>{streak}/7</b>\n"
+            "⏳ Новый бонус будет доступен после 00:00 UTC."
+        )
+        claim_rows = []
+    await callback.message.edit_text(
+        "🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Заходи каждый день и получай бонусные рубли!\n\n"
+        "🎯 <b>Награды за 7 дней:</b>\n"
+        "1 день — 5 ₽ · 2 день — 7 ₽ · 3 день — 10 ₽\n"
+        "4 день — 12 ₽ · 5 день — 15 ₽ · 6 день — 20 ₽\n"
+        "7 день — <b>30 ₽ 💎</b>\n\n"
+        f"{status}\n\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n"
+        "<i>Пропустишь календарный день — серия начнётся заново. После 7-го дня цикл повторяется.</i>",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=claim_rows + [[
+            InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "daily_bonus_claim")
+async def daily_bonus_claim(callback: CallbackQuery):
+    today = datetime.now(timezone.utc).date()
+    today_text = today.isoformat()
+    streak = 1
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "SELECT last_claim_date, streak FROM daily_bonus_claims WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        if row:
+            try:
+                last_date = datetime.fromisoformat(row[0]).date()
+            except (TypeError, ValueError):
+                last_date = None
+            if last_date == today:
+                await db.rollback()
+                await callback.answer("Сегодня ты уже забрал ежедневный бонус!", show_alert=True)
+                return
+            if last_date == today - timedelta(days=1):
+                streak = int(row[1] or 1) + 1
+                if streak > 7:
+                    streak = 1
+        reward = DAILY_BONUS_REWARDS[streak - 1]
+        await db.execute(
+            """
+            INSERT INTO daily_bonus_claims (tg_id, last_claim_date, streak)
+            VALUES (?, ?, ?)
+            ON CONFLICT(tg_id) DO UPDATE SET
+                last_claim_date = excluded.last_claim_date,
+                streak = excluded.streak
+            """,
+            (callback.from_user.id, today_text, streak)
+        )
+        await db.execute(
+            "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+            (reward, callback.from_user.id)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (callback.from_user.id, reward, f"Ежедневный бонус · день {streak}/7")
+        )
+        cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (callback.from_user.id,))
+        balance_row = await cursor.fetchone()
+        balance = int(balance_row[0] or 0) if balance_row else reward
+        await db.commit()
+    await callback.message.edit_text(
+        "🎉 <b>ЕЖЕДНЕВНЫЙ БОНУС ПОЛУЧЕН!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"🎁 Начислено: <b>+{reward} ₽</b>\n"
+        f"🔥 Серия: <b>{streak}/7 дней</b>\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n\n"
+        "Возвращайся завтра за следующей наградой! 💜",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎁 К ежедневным бонусам", callback_data="daily_bonus")],
+            [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer(f"+{reward} ₽ начислено!")
+
 
 @dp.callback_query(F.data == "trial")
 async def trial(callback: CallbackQuery):
@@ -1146,29 +2048,587 @@ async def trial(callback: CallbackQuery):
 
     vpn_link, vpn_error = await vpn_link_or_error(callback.from_user.id, end)
     vpn_details = (
-        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
     await callback.message.edit_text(
-        "🎁 <b>ПРОБНЫЙ ПЕРИОД АКТИВИРОВАН</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " <b>ПРОБНЫЙ ДОСТУП АКТИВИРОВАН!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
         "⏱ Срок: <b>24 часа</b>\n"
         f"📅 До: <b>{format_date(end.isoformat())}</b>"
         + vpn_details,
-        reply_markup=navigation_menu(extra_rows=[[
-            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
-        ]]),
+        reply_markup=navigation_menu(
+            back_callback="gifts_bonus",
+            back_text="⬅️ Подарки и бонусы",
+            extra_rows=(
+                [[happ_import_button(vpn_link)]] if vpn_link else []
+            ) + [[
+                InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile"),
+                InlineKeyboardButton(text=" Тарифы", callback_data="shop")
+            ]]
+        ),
         parse_mode="HTML"
     )
     await callback.answer("Пробный период активирован!")
+
+
+@dp.callback_query(F.data == "gift_shop")
+async def gift_shop(callback: CallbackQuery):
+    rows = []
+    items = list(TARIFFS.items())
+    for index in range(0, len(items), 2):
+        rows.append([
+            InlineKeyboardButton(
+                text=f"🎁 {tariff['name']} · {tariff_button_price(tariff)}",
+                callback_data=f"gift_buy_{key}"
+            )
+            for key, tariff in items[index:index + 2]
+        ])
+    rows.append([InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")])
+    await callback.message.edit_text(
+        "🎁 <b>ПОДАРОЧНАЯ ПОДПИСКА KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Подари близкому человеку немного цифровой свободы на Новый год.\n"
+        "Выбери срок — после оплаты получишь персональную ссылку для подарка.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_buy_"))
+async def gift_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    user = await get_user(callback.from_user.id)
+    balance = await get_bonus_balance(callback.from_user.id)
+    await callback.message.edit_text(
+        " <b>ОФОРМЛЕНИЕ ПОДАРКА KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\n"
+        f"💳 Стоимость: {tariff_price_html(tariff)}\n"
+        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+        "Выбери способ оплаты:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")],
+            [InlineKeyboardButton(text="💳 Обычная оплата", callback_data=f"gift_regular_buy_{key}")],
+            [InlineKeyboardButton(text="⬅️ К выбору тарифа", callback_data="gift_shop")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_bonus_buy_"))
+async def gift_bonus_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_bonus_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    await save_user(callback.from_user)
+    code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
+    now = datetime.now(timezone.utc)
+    expires_at = (now + timedelta(days=30)).isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "SELECT balance FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+        balance = int(row[0] or 0) if row else 0
+        if balance < tariff["price"]:
+            await db.rollback()
+            await callback.answer(
+                f"Недостаточно бонусов: {balance} ₽ из {tariff['price']} ₽.",
+                show_alert=True
+            )
+            return
+        cursor = await db.execute(
+            "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
+            (tariff["price"], callback.from_user.id, tariff["price"])
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Не удалось списать бонусы. Попробуй ещё раз.", show_alert=True)
+            return
+        await db.execute(
+            "INSERT INTO gift_orders (code, buyer_tg_id, tariff_key, amount, payment_method, status, expires_at) "
+            "VALUES (?, ?, ?, ?, 'bonus', 'available', ?)",
+            (code, callback.from_user.id, key, tariff["price"], expires_at)
+        )
+        await db.execute(
+            "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+            (callback.from_user.id, -tariff["price"], f"Покупка подарка KYLE VPN · {tariff['name']}")
+        )
+        await db.commit()
+    link = await make_gift_link(code)
+    await callback.message.edit_text(
+        "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Подписка: <b>{tariff['name']}</b>\n"
+        f"💸 Списано: <b>{tariff['price']} ₽</b> бонусами\n"
+        "⏳ Ссылка действует 30 дней.\n\n"
+        f"🔗 <code>{escape(link)}</code>\n\n"
+        "Перешли ссылку другу. Он откроет бота и нажмёт «Активировать подарок».",
+        reply_markup=gift_share_keyboard(link),
+        parse_mode="HTML"
+    )
+    await callback.answer("Подарок создан!")
+
+
+@dp.callback_query(F.data.startswith("gift_regular_buy_"))
+async def gift_regular_buy(callback: CallbackQuery):
+    key = callback.data.replace("gift_regular_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+    await save_user(callback.from_user)
+    code = secrets.token_urlsafe(9).replace("-", "").replace("_", "")
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
+            "INSERT INTO gift_orders (code, buyer_tg_id, tariff_key, amount, payment_method, status) "
+            "VALUES (?, ?, ?, ?, 'manual', 'pending_payment')",
+            (code, callback.from_user.id, key, tariff["price"])
+        )
+        gift_id = cursor.lastrowid
+        cursor = await db.execute(
+            "INSERT INTO manual_orders (tg_id, tariff_key, amount, status, order_type, gift_order_id) "
+            "VALUES (?, ?, ?, 'awaiting_payment', 'gift', ?)",
+            (callback.from_user.id, key, tariff["price"], gift_id)
+        )
+        manual_id = cursor.lastrowid
+        await db.commit()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
+        [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{manual_id}")],
+        [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"gift_buy_{key}")],
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+    ])
+    await callback.message.edit_text(
+        "🎁 <b>ОПЛАТА ПОДАРКА</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\n"
+        f"💳 К оплате: {tariff_price_html(tariff)}\n"
+        f"🧾 Заявка: <code>#{manual_id}</code>\n\n"
+        "Для обычной оплаты напиши в поддержку. После фактической проверки перевода "
+        "бот автоматически пришлёт тебе готовую ссылку на подарок.",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer("Заявка на подарок создана.")
+
+
+@dp.callback_query(F.data == "my_gifts")
+async def my_gifts(callback: CallbackQuery):
+    buyer_id = callback.from_user.id
+    now = datetime.now(timezone.utc)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT id, code, tariff_key, amount, status, created_at,
+                   expires_at, redeemed_at
+            FROM gift_orders
+            WHERE buyer_tg_id = ?
+            ORDER BY id DESC
+            LIMIT 20
+            """,
+            (buyer_id,)
+        )
+        gifts = await cursor.fetchall()
+
+    if not gifts:
+        await callback.message.edit_text(
+            "🎁 <b>МОИ ПОДАРКИ</b>\n"
+            " ━━━━━━━━━━━━━ \n"
+            "Здесь будут отображаться подарочные подписки, которые ты оформил.\n\n"
+            "Пока подарков нет — самое время порадовать друга!",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🎁 Подарить подписку", callback_data="gift_shop")],
+                [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+            ]),
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    lines = [
+        "🎁 <b>МОИ ПОДАРКИ</b>",
+        " ━━━━━━━━━━━━━ "
+    ]
+    rows = []
+    expired_ids = []
+
+    for gift in gifts:
+        tariff = TARIFFS.get(gift["tariff_key"], {})
+        tariff_name = tariff.get("name", "VPN")
+        status = gift["status"]
+
+        if status == "available" and gift["expires_at"]:
+            try:
+                expiry = datetime.fromisoformat(gift["expires_at"])
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                if expiry <= now:
+                    status = "expired"
+                    expired_ids.append(gift["id"])
+            except ValueError:
+                pass
+
+        status_labels = {
+            "pending_payment": "🕓 Ожидает оплаты",
+            "available": "🟢 Ожидает активации",
+            "redeeming": "⚙️ Активируется",
+            "redeemed": "✅ Активирован",
+            "expired": "⌛ Срок действия истёк",
+            "rejected": "❌ Оплата отклонена",
+            "refunded": "💰 Возвращён покупателю"
+        }
+        lines.extend([
+            "",
+            f"<b>Подарок #{gift['id']} · {escape(tariff_name)}</b>",
+            f"💳 Стоимость: <b>{int(gift['amount'])} ₽</b>",
+            f"📅 Покупка: {format_date(gift['created_at'])}",
+            f"Статус: <b>{status_labels.get(status, 'Статус уточняется')}</b>"
+        ])
+        if status == "redeemed" and gift["redeemed_at"]:
+            lines.append(f"🎉 Активирован: {format_date(gift['redeemed_at'])}")
+        elif status == "available":
+            rows.append([
+                InlineKeyboardButton(
+                    text=f"🔗 Получить ссылку · #{gift['id']}",
+                    callback_data=f"gift_link_{gift['id']}"
+                )
+            ])
+
+    if expired_ids:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.executemany(
+                "UPDATE gift_orders SET status = 'expired' WHERE id = ? AND status = 'available'",
+                [(gift_id,) for gift_id in expired_ids]
+            )
+            await db.commit()
+
+    rows.append([InlineKeyboardButton(text="🎁 Подарить ещё", callback_data="gift_shop")])
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            *rows,
+            [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+        ]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("gift_link_"))
+async def gift_link_again(callback: CallbackQuery):
+    try:
+        gift_id = int(callback.data.replace("gift_link_", "", 1))
+    except ValueError:
+        await callback.answer("Некорректный номер подарка.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT * FROM gift_orders WHERE id = ? AND buyer_tg_id = ?",
+            (gift_id, callback.from_user.id)
+        )
+        gift = await cursor.fetchone()
+
+    if not gift or gift["status"] != "available":
+        await callback.answer("Ссылка недоступна: подарок уже активирован или ожидает оплаты.", show_alert=True)
+        return
+
+    if gift["expires_at"]:
+        try:
+            expiry = datetime.fromisoformat(gift["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if expiry <= datetime.now(timezone.utc):
+                async with aiosqlite.connect(DB_NAME) as db:
+                    await db.execute(
+                        "UPDATE gift_orders SET status = 'expired' WHERE id = ? AND status = 'available'",
+                        (gift_id,)
+                    )
+                    await db.commit()
+                await callback.answer("Срок действия подарка истёк.", show_alert=True)
+                return
+        except ValueError:
+            await callback.answer("Не удалось проверить срок подарка. Напиши в поддержку.", show_alert=True)
+            return
+
+    tariff = TARIFFS.get(gift["tariff_key"], {})
+    link = await make_gift_link(gift["code"])
+    await callback.message.edit_text(
+        "🎁 <b>ТВОЙ ПОДАРОК ГОТОВ К ОТПРАВКЕ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Тариф: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
+        f"📅 Куплен: <b>{format_date(gift['created_at'])}</b>\n"
+        "⏳ Ссылка действует 30 дней с момента покупки.\n\n"
+        f"🔗 <code>{escape(link)}</code>\n\n"
+        "Отправь ссылку другу — он сможет активировать подарок в боте.",
+        reply_markup=gift_share_keyboard(link),
+        parse_mode="HTML"
+    )
+    await callback.answer("Ссылка на подарок готова!")
+
+
+@dp.callback_query(F.data.startswith("gift_redeem_"))
+async def gift_redeem(callback: CallbackQuery):
+    code = callback.data.replace("gift_redeem_", "")
+    await save_user(callback.from_user)
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute("SELECT * FROM gift_orders WHERE code = ?", (code,))
+        gift = await cursor.fetchone()
+        if not gift or gift["status"] != "available":
+            await db.rollback()
+            await callback.answer("Этот подарок недоступен или уже активирован.", show_alert=True)
+            return
+        if gift["expires_at"]:
+            try:
+                expiry = datetime.fromisoformat(gift["expires_at"])
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                if expiry <= now:
+                    await db.execute("UPDATE gift_orders SET status = 'expired' WHERE id = ?", (gift["id"],))
+                    await db.commit()
+                    await callback.answer("Срок действия подарка истёк.", show_alert=True)
+                    return
+            except ValueError:
+                await db.rollback()
+                await callback.answer("Не удалось проверить срок подарка. Напиши в поддержку.", show_alert=True)
+                return
+        tariff = TARIFFS.get(gift["tariff_key"])
+        if not tariff:
+            await db.rollback()
+            await callback.answer("Тариф подарка не найден. Напиши в поддержку.", show_alert=True)
+            return
+        # Если у получателя уже есть активная подписка, возвращаем стоимость подарка покупателю.
+        cursor = await db.execute(
+            "SELECT subscription_until FROM users WHERE tg_id = ?",
+            (callback.from_user.id,)
+        )
+        recipient_row = await cursor.fetchone()
+        active_subscription = False
+        if recipient_row and recipient_row[0]:
+            try:
+                current_end = datetime.fromisoformat(recipient_row[0])
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                active_subscription = current_end > now
+            except (TypeError, ValueError):
+                active_subscription = False
+
+        if active_subscription:
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'refunded', redeemed_by = ? "
+                "WHERE id = ? AND status = 'available'",
+                (callback.from_user.id, gift["id"])
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                await callback.answer("Подарок уже обработан.", show_alert=True)
+                return
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (gift["amount"], gift["buyer_tg_id"])
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (gift["buyer_tg_id"], gift["amount"],
+                 f"Возврат за подарок #{gift['id']}: у получателя уже есть активная подписка")
+            )
+            await db.commit()
+            try:
+                await bot.send_message(
+                    gift["buyer_tg_id"],
+                    "💰 <b>ВОЗВРАТ ЗА ПОДАРОК</b>\n"
+                    " ━━━━━━━━━━━━━ \n"
+                    "У получателя уже есть активная подписка KYLE VPN, поэтому подарок не был активирован.\n"
+                    f"➕ <b>{gift['amount']} ₽</b> возвращено на твой бонусный баланс.\n"
+                    "Подарок отмечен как возвращённый.",
+                    parse_mode="HTML"
+                )
+            except Exception as exc:
+                print(f"Gift refund buyer notification failed for gift {gift['id']}: {str(exc)[:160]}")
+            await callback.message.edit_text(
+                "ℹ️ <b>ПОДАРОК НЕ ПОТРЕБОВАЛСЯ</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "У тебя уже есть активная подписка KYLE VPN.\n"
+                "Подарок не активирован, а его стоимость возвращена покупателю на бонусный баланс.",
+                reply_markup=navigation_menu(extra_rows=[[
+                    InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
+                ]]),
+                parse_mode="HTML"
+            )
+            await callback.answer("Покупателю возвращены бонусы.")
+            return
+
+        cursor = await db.execute(
+            "UPDATE gift_orders SET status = 'redeeming', redeemed_by = ? WHERE id = ? AND status = 'available'",
+            (callback.from_user.id, gift["id"])
+        )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Подарок уже забрали.", show_alert=True)
+            return
+        await db.commit()
+
+    try:
+        recipient = await get_user(callback.from_user.id)
+        start_at = now
+        if recipient and recipient["subscription_until"]:
+            try:
+                current_end = datetime.fromisoformat(recipient["subscription_until"])
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                if current_end > now:
+                    start_at = current_end
+            except ValueError:
+                pass
+        end = start_at + timedelta(days=tariff["days"])
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'redeemed', redeemed_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND status = 'redeeming' AND redeemed_by = ?",
+                (gift["id"], callback.from_user.id)
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                raise RuntimeError("Статус подарка изменился во время активации")
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), callback.from_user.id)
+            )
+            await db.commit()
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE gift_orders SET status = 'available', redeemed_by = NULL "
+                "WHERE id = ? AND status = 'redeeming' AND redeemed_by = ?",
+                (gift["id"], callback.from_user.id)
+            )
+            await db.commit()
+        print(f"Gift redemption failed for gift {gift['id']}: {str(exc)[:220]}")
+        await callback.answer("Не удалось активировать VPN. Подарок сохранён, попробуй ещё раз.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        "🎉 <b>ПОДАРОК УСПЕШНО АКТИВИРОВАН!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Подписка: <b>{tariff['name']}</b>\n"
+        f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
+        "Нажми кнопку ниже, чтобы добавить VPN в Happ.",
+        reply_markup=navigation_menu(extra_rows=(
+            [[happ_import_button(vpn_link)]] if vpn_link else []
+        ) + [[
+            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
+        ]]),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            gift["buyer_tg_id"],
+            f"🎁 Твой подарок KYLE VPN активирован!\n"
+            f"Получатель: <code>{callback.from_user.id}</code>\n"
+            f"Тариф: <b>{escape(tariff['name'])}</b>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Gift buyer notification failed: {str(exc)[:160]}")
+    await callback.answer("Подарок активирован!")
+
 
 @dp.callback_query(F.data.startswith("buy_"))
 async def buy(callback: CallbackQuery):
     key = callback.data.replace("buy_", "")
     tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
 
+    user = await get_user(callback.from_user.id)
+    balance = await get_bonus_balance(callback.from_user.id)
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=f"⭐ Оплатить Telegram Stars · {tariff['stars']} ⭐", callback_data=f"stars_buy_{key}")],
+        [InlineKeyboardButton(text=f"💰 Оплатить бонусами · {tariff['price']} ₽", callback_data=f"bonus_buy_{key}")],
+        [InlineKeyboardButton(text="💳 Оплатить переводом", callback_data=f"regular_buy_{key}")],
+        [InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
+         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+    ])
+    await callback.message.edit_text(
+        "🛒 <b>ВЫБОР СПОСОБА ОПЛАТЫ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "New: Оплата звездами!🫰⭐️\n\n"
+        f"📦 Тариф: <b>{tariff['name']}</b>\n"
+        f"💳 Стоимость: {tariff_checkout_price_html(tariff)}\n"
+        f"💰 Твой бонусный баланс: <b>{balance} ₽</b>\n\n"
+        "Выбери способ оплаты. Для оплаты бонусами, на балансе должна быть вся сумма.",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("stars_buy_"))
+async def stars_buy(callback: CallbackQuery):
+    key = callback.data.replace("stars_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    payload = f"kyle_stars_{callback.from_user.id}_{key}_{uuid.uuid4().hex}"
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "INSERT INTO payments (payload, tg_id, tariff_key, amount, currency, status) "
+            "VALUES (?, ?, ?, ?, 'XTR', 'pending')",
+            (payload, callback.from_user.id, key, tariff["stars"])
+        )
+        await db.commit()
+
+    try:
+        await bot.send_invoice(
+            chat_id=callback.from_user.id,
+            title=f"KYLE VPN — {tariff['name']}",
+            description=f"Подписка KYLE VPN на {tariff['days']} дней.",
+            payload=payload,
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=tariff["name"], amount=tariff["stars"])]
+        )
+        await callback.answer("Счёт в Telegram Stars отправлен.")
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE payments SET status = 'failed' WHERE payload = ? AND status = 'pending'",
+                (payload,)
+            )
+            await db.commit()
+        print(f"Telegram Stars invoice failed for {callback.from_user.id}: {str(exc)[:180]}")
+        await callback.answer("Не удалось создать счёт. Попробуй ещё раз.", show_alert=True)
+
+
+@dp.callback_query(F.data.startswith("regular_buy_"))
+async def regular_buy(callback: CallbackQuery):
+    key = callback.data.replace("regular_buy_", "")
+    tariff = TARIFFS.get(key)
     if not tariff:
         await callback.answer("Тариф не найден.", show_alert=True)
         return
@@ -1176,45 +2636,238 @@ async def buy(callback: CallbackQuery):
     await save_user(callback.from_user)
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
-            """
-            INSERT INTO manual_orders (tg_id, tariff_key, amount, status)
-            VALUES (?, ?, ?, 'awaiting_payment')
-            """,
+            "INSERT INTO manual_orders (tg_id, tariff_key, amount, status) VALUES (?, ?, ?, 'awaiting_payment')",
             (callback.from_user.id, key, tariff["price"])
         )
         order_id = cursor.lastrowid
         await db.commit()
 
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="🆘 Перейти в чат поддержки",
-            url="https://t.me/denisabi"
-        )],
-        [InlineKeyboardButton(
-            text="✅ Я оплатил",
-            callback_data=f"order_report_{order_id}"
-        )],
-        [
-            InlineKeyboardButton(text="⬅️ К тарифам", callback_data="shop"),
-            InlineKeyboardButton(text="⌂ Главное меню", callback_data="home")
-        ]
+        [InlineKeyboardButton(text="🆘 Перейти в чат поддержки", url="https://t.me/denisabi")],
+        [InlineKeyboardButton(text="✅ Я оплатил", callback_data=f"order_report_{order_id}")],
+        [InlineKeyboardButton(text="⬅️ Назад к способам оплаты", callback_data=f"buy_{key}")],
+        [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
     ])
-
     await callback.message.edit_text(
         "🛒 <b>ОФОРМЛЕНИЕ ПОДПИСКИ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         f"📦 Тариф: <b>{tariff['name']}</b>\n"
-        f"💳 К оплате: <b>{tariff['price']} ₽</b>\n"
+        f"💳 К оплате: {tariff_price_html(tariff)}\n"
         f"🧾 Номер заявки: <code>#{order_id}</code>\n\n"
-        "⚠️ Сейчас наблюдаются временные технические трудности на стороне платежей. "
-        "Приносим извинения за неудобства. Для оплаты напиши в нашу службу поддержки. "
-        "После перевода вернись сюда и нажми «Я оплатил» — мы проверим поступление "
-        "средств и после подтверждения бот автоматически выдаст VPN-доступ.",
+        "После перевода нажми «Я оплатил» — "
+        "мы проверим поступление средств и после подтверждения выдадим VPN-доступ.\n\n"
+        "<b>Реквизиты для оплаты:</b>\n"
+        "<code>2204321425276680</code>\n\n"
+        "Для удобства, можете также уточнить реквизиты в поддержке💜",
         reply_markup=keyboard,
         parse_mode="HTML"
     )
-    await callback.answer("Заявка создана.") 
+    await callback.answer("Заявка создана.")
 
+
+@dp.callback_query(F.data.startswith("bonus_buy_"))
+async def bonus_buy(callback: CallbackQuery):
+    # Acknowledge immediately so Telegram does not keep the button spinner active
+    # while the VPN provisioning request is running.
+    await callback.answer("Проверяю бонусный баланс...")
+    key = callback.data.replace("bonus_buy_", "")
+    tariff = TARIFFS.get(key)
+    if not tariff:
+        await callback.message.answer("Тариф не найден.")
+        return
+
+    await save_user(callback.from_user)
+    order_id = None
+    balance = 0
+    resumed_order = False
+    source_message_id = callback.message.message_id
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+
+        # Один и тот же экран оплаты не может создать два списания.
+        cursor = await db.execute(
+            "SELECT id, tariff_key, status FROM bonus_orders "
+            "WHERE tg_id = ? AND source_message_id = ? AND tariff_key = ? LIMIT 1",
+            (callback.from_user.id, source_message_id, key)
+        )
+        same_screen_order = await cursor.fetchone()
+        if same_screen_order:
+            existing_id, existing_key, existing_status = same_screen_order
+            if existing_status == "paid":
+                await db.rollback()
+                await callback.message.answer(
+                    f"✅ Заказ #{existing_id} с этого экрана уже оплачен. "
+                    "Повторное списание не выполнено."
+                )
+                return
+            if existing_status != "processing":
+                await db.rollback()
+                await callback.message.answer(
+                    f"⚠️ Заказ #{existing_id} уже завершён со статусом «{existing_status}». "
+                    "Открой тарифы и создай новую заявку."
+                )
+                return
+            # Свежий processing-заказ не запускаем второй раз. Старый оставляем
+            # для безопасного восстановления ниже, без повторного списания.
+
+        # Не запускаем параллельную выдачу доступа и не списываем повторно,
+        # пока предыдущий бонусный заказ этого пользователя обрабатывается.
+        cursor = await db.execute(
+            "SELECT id, tariff_key, amount, created_at FROM bonus_orders "
+            "WHERE tg_id = ? AND status = 'processing' ORDER BY id DESC LIMIT 1",
+            (callback.from_user.id,)
+        )
+        pending_order = await cursor.fetchone()
+        if pending_order:
+            pending_id, pending_key, pending_amount, pending_created_at = pending_order
+            try:
+                pending_age = (
+                    datetime.now() - datetime.strptime(
+                        pending_created_at, "%Y-%m-%d %H:%M:%S"
+                    )
+                ).total_seconds()
+            except (TypeError, ValueError):
+                pending_age = 0
+            if pending_age < 600:
+                await db.rollback()
+                await callback.message.answer(
+                    f"⏳ Заказ #{pending_id} ещё обрабатывается. "
+                    "Новое списание не выполнено. Дождись результата или обратись в поддержку."
+                )
+                return
+            order_id = int(pending_id)
+            pending_tariff = TARIFFS.get(pending_key)
+            if not pending_tariff:
+                await db.rollback()
+                await callback.message.answer(
+                    f"Найден незавершённый заказ #{order_id}, но его тариф больше недоступен. "
+                    "Напиши в поддержку — средства не списывай повторно."
+                )
+                return
+            key = pending_key
+            tariff = pending_tariff
+            resumed_order = True
+        else:
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?",
+                (callback.from_user.id,)
+            )
+            row = await cursor.fetchone()
+            balance = int(row[0] or 0) if row else 0
+
+            if balance >= tariff["price"]:
+                cursor = await db.execute(
+                    "UPDATE users SET balance = balance - ? WHERE tg_id = ? AND balance >= ?",
+                    (tariff["price"], callback.from_user.id, tariff["price"])
+                )
+                if cursor.rowcount == 1:
+                    cursor = await db.execute(
+                        "INSERT INTO bonus_orders "
+                        "(tg_id, tariff_key, amount, status, source_message_id) "
+                        "VALUES (?, ?, ?, 'processing', ?)",
+                        (callback.from_user.id, key, tariff["price"], source_message_id)
+                    )
+                    order_id = cursor.lastrowid
+                    await db.execute(
+                        "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                        (callback.from_user.id, -tariff["price"], f"Покупка тарифа {tariff['name']} · заказ #{order_id}")
+                    )
+
+        if order_id:
+            await db.commit()
+        else:
+            await db.rollback()
+
+    if not order_id:
+        await callback.message.answer(
+            f"Недостаточно бонусов. На балансе {balance} ₽, нужно {tariff['price']} ₽."
+        )
+        return
+
+    try:
+        target_user = await get_user(callback.from_user.id)
+        now = datetime.now(timezone.utc)
+        start_at = now
+        current_until = target_user["subscription_until"] if target_user else None
+        if current_until:
+            try:
+                current_end = datetime.fromisoformat(current_until)
+                if current_end.tzinfo is None:
+                    current_end = current_end.replace(tzinfo=timezone.utc)
+                if current_end > now:
+                    start_at = current_end
+            except ValueError:
+                pass
+
+        end = start_at + timedelta(days=tariff["days"])
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
+
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+                (end.isoformat(), callback.from_user.id)
+            )
+            await db.execute(
+                "UPDATE bonus_orders SET status = 'paid', completed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'",
+                (order_id,)
+            )
+            await db.commit()
+    except Exception as exc:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "UPDATE bonus_orders SET status = 'failed' WHERE id = ? AND status = 'processing'",
+                (order_id,)
+            )
+            if cursor.rowcount == 1:
+                await db.execute(
+                    "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                    (tariff["price"], callback.from_user.id)
+                )
+                await db.execute(
+                    "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                    (callback.from_user.id, tariff["price"], f"Возврат за неудачную активацию заказа #{order_id}")
+                )
+            await db.commit()
+        await callback.message.edit_text(
+            "⚠️ <b>Не удалось активировать VPN</b>\n"
+            "Сумма возвращена на бонусный баланс. Попробуй позже или напиши в поддержку.",
+            reply_markup=navigation_menu(back_callback="shop"),
+            parse_mode="HTML"
+        )
+        print(f"Bonus purchase {order_id} failed: {str(exc)[:220]}")
+        return
+
+    updated_user = await get_user(callback.from_user.id)
+    new_balance = int(updated_user["balance"] or 0) if updated_user else 0
+
+    # Send the actual VLESS key in the animated success message. Custom app
+    # schemes such as happ:// are rejected by Telegram inline URL buttons;
+    # the raw key can be copied into Happ, INCY or V2Ray.
+    success_text = (
+        ("🔄 <b>НЕЗАВЕРШЁННЫЙ ЗАКАЗ ВОССТАНОВЛЕН</b>\n\n" if resumed_order else "") +
+        "🎉 <b>ПОЗДРАВЛЯЕМ С ПОКУПКОЙ KYLE VPN!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"📦 Тариф: <b>{escape(tariff['name'])}</b>\n"
+        f"💸 Списано: <b>{tariff['price']} ₽</b> бонусами\n"
+        f"💰 Остаток бонусов: <b>{new_balance} ₽</b>\n"
+        f"📅 Подписка действует до: <b>{format_date(end.isoformat())}</b>\n\n"
+        "🟢 <b>VPN ДОСТУП АКТИВИРОВАН!</b>\n"
+        "🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
+        f"<code>{escape(vpn_link)}</code>\n\n"
+        "Нажми на ключ, чтобы скопировать его, затем добавь в Happ, INCY или V2Ray. 🚀"
+    )
+    await callback.message.answer(
+        success_text,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🌐 Мои подключения", callback_data="connection"),
+            InlineKeyboardButton(text="👤 Мой кабинет", callback_data="profile")
+        ], [
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML",
+        message_effect_id="5046509860389126442"
+    )
 
 @dp.callback_query(F.data.startswith("order_report_"))
 async def order_reported(callback: CallbackQuery):
@@ -1264,7 +2917,7 @@ async def order_reported(callback: CallbackQuery):
         await bot.send_message(
             int(ADMIN_ID),
             "💳 <b>ПОКУПАТЕЛЬ СООБЩИЛ ОБ ОПЛАТЕ</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
+            " ━━━━━━━━━━━━━ \n"
             f"Заявка: <code>#{order_id}</code>\n"
             f"Покупатель: {escape(user['first_name'] or 'Без имени') if user else 'Без имени'}\n"
             f"Username: {username}\n"
@@ -1282,7 +2935,7 @@ async def order_reported(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "🕓 <b>ОПЛАТА ОТПРАВЛЕНА НА ПРОВЕРКУ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         "Мы проверим поступление средств. После подтверждения бот автоматически "
         "активирует подписку и пришлёт ссылку для Happ.",
@@ -1317,7 +2970,7 @@ async def admin_reject_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана.", show_alert=True)
             return
-        await db.execute(
+        cursor = await db.execute(
             """
             UPDATE manual_orders
             SET status = 'rejected'
@@ -1325,13 +2978,22 @@ async def admin_reject_manual_order(callback: CallbackQuery):
             """,
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже обрабатывается или обработана.", show_alert=True)
+            return
+        if order["order_type"] == "gift" and order["gift_order_id"]:
+            await db.execute(
+                "UPDATE gift_orders SET status = 'rejected' WHERE id = ? AND status = 'pending_payment'",
+                (order["gift_order_id"],)
+            )
         await db.commit()
 
     try:
         await bot.send_message(
             order["tg_id"],
             "❌ <b>ЗАЯВКА НА ОПЛАТУ ОТКЛОНЕНА</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
+            " ━━━━━━━━━━━━━ \n"
             f"Заявка: <code>#{order_id}</code>\n"
             "Мы не смогли подтвердить оплату. VPN-доступ не активирован. "
             "Если ты уже перевёл деньги или считаешь, что произошла ошибка, "
@@ -1343,7 +3005,7 @@ async def admin_reject_manual_order(callback: CallbackQuery):
 
     await callback.message.edit_text(
         "❌ <b>ВЫДАЧА ОТКЛОНЕНА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         f"Пользователь: <code>{order['tg_id']}</code>\n"
         "Статус заявки изменён на «Отклонена». VPN-доступ не выдавался.",
@@ -1377,10 +3039,14 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
             return
-        await db.execute(
+        cursor = await db.execute(
             "UPDATE manual_orders SET status = 'processing' WHERE id = ? AND status = 'payment_reported'",
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже обрабатывается или обработана.", show_alert=True)
+            return
         await db.commit()
 
     tariff = TARIFFS.get(order["tariff_key"])
@@ -1392,6 +3058,68 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             )
             await db.commit()
         await callback.answer("Тариф не найден.", show_alert=True)
+        return
+
+    if order["order_type"] == "gift":
+        now = datetime.now(timezone.utc)
+        gift_expiry = (now + timedelta(days=30)).isoformat()
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "UPDATE gift_orders SET status = 'available', expires_at = ? "
+                "WHERE id = ? AND status = 'pending_payment'",
+                (gift_expiry, order["gift_order_id"])
+            )
+            if cursor.rowcount != 1:
+                await db.execute(
+                    "UPDATE manual_orders SET status = 'payment_reported' "
+                    "WHERE id = ? AND status = 'processing'",
+                    (order_id,)
+                )
+                await db.commit()
+                await callback.answer("Подарочный заказ не найден или уже обработан. Заявка возвращена на проверку.", show_alert=True)
+                return
+            cursor = await db.execute(
+                "UPDATE manual_orders SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND status = 'processing'",
+                (order_id,)
+            )
+            if cursor.rowcount != 1:
+                await db.rollback()
+                await callback.answer("Не удалось завершить заявку. Попробуй обновить список.", show_alert=True)
+                return
+            await db.commit()
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute(
+                "SELECT code FROM gift_orders WHERE id = ?",
+                (order["gift_order_id"],)
+            )
+            gift_row = await cursor.fetchone()
+        link = await make_gift_link(gift_row[0])
+        try:
+            await bot.send_message(
+                order["tg_id"],
+                "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — ПОДАРОК ГОТОВ!</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                f"📦 Тариф: <b>{escape(tariff['name'])}</b>\n"
+                "⏳ Ссылка действует 30 дней.\n\n"
+                f"🔗 <code>{escape(link)}</code>\n\n"
+                "Перешли ссылку другу. Он нажмёт «Активировать подарок», и VPN подключится автоматически.",
+                reply_markup=gift_share_keyboard(link),
+                parse_mode="HTML"
+            )
+        except Exception as exc:
+            print(f"Could not send gift link for manual order {order_id}: {str(exc)[:180]}")
+        await callback.message.edit_text(
+            "✅ <b>ОПЛАТА ПОДАРКА ПОДТВЕРЖДЕНА</b>\n"
+            " ━━━━━━━━━━━━━ \n"
+            f"Заявка: <code>#{order_id}</code>\n"
+            f"Покупатель: <code>{order['tg_id']}</code>\n"
+            f"Тариф: <b>{escape(tariff['name'])}</b>\n"
+            "Готовая ссылка отправлена покупателю.",
+            parse_mode="HTML"
+        )
+        await callback.answer("Подарок создан и отправлен покупателю.")
         return
 
     try:
@@ -1436,35 +3164,53 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         await callback.answer("Не удалось выдать доступ.", show_alert=True)
         return
 
+    referral_purchase_reward = None
+    cashback_reward = None
     async with aiosqlite.connect(DB_NAME) as db:
-        await db.execute(
+        await db.execute("BEGIN IMMEDIATE")
+        cursor = await db.execute(
             """
             UPDATE manual_orders
             SET status = 'paid', confirmed_at = CURRENT_TIMESTAMP
-            WHERE id = ?
+            WHERE id = ? AND status = 'processing'
             """,
             (order_id,)
         )
+        if cursor.rowcount != 1:
+            await db.rollback()
+            await callback.answer("Заявка уже была обработана.", show_alert=True)
+            return
+        referral_purchase_reward = await award_referral_purchase_bonus(
+            db, order["tg_id"]
+        )
+        cashback_reward = await award_cashback(
+            db, order["tg_id"], order["amount"], "manual_order", order_id
+        )
         await db.commit()
+
+    if referral_purchase_reward:
+        await notify_referral_purchase_bonus(*referral_purchase_reward)
+    if cashback_reward:
+        await notify_cashback(order["tg_id"], *cashback_reward)
 
     try:
         await bot.send_message(
             order["tg_id"],
             "🎉 <b>ОПЛАТА ПОДТВЕРЖДЕНА — KYLE VPN АКТИВИРОВАН!</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
+            " ━━━━━━━━━━━━━ \n"
             f"📦 Тариф: <b>{tariff['name']}</b>\n"
             f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-            "🔗 Твоя ссылка для Happ:\n"
-            f"<code>{escape(vpn_link)}</code>\n\n"
-            "Добавь ссылку в Happ и подключайся. Приятного пользования!",
-            parse_mode="HTML"
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ. Приятного пользования! 🚀",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]]),
+            parse_mode="HTML",
+            message_effect_id="5046509860389126442"
         )
     except Exception as exc:
         print(f"Could not send activation message to {order['tg_id']}: {str(exc)[:180]}")
 
     await callback.message.edit_text(
         "✅ <b>ОПЛАТА ПОДТВЕРЖДЕНА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Заявка: <code>#{order_id}</code>\n"
         f"Пользователь: <code>{order['tg_id']}</code>\n"
         f"Тариф: <b>{tariff['name']}</b> · {tariff['price']} ₽\n"
@@ -1490,7 +3236,8 @@ async def process_pre_checkout(query: PreCheckoutQuery):
         payment is not None
         and payment[0] == query.from_user.id
         and payment[1] == query.total_amount
-        and payment[2] == query.currency == "RUB"
+        and payment[2] == query.currency
+        and query.currency in ("RUB", "XTR")
         and payment[3] == "pending"
     )
 
@@ -1511,6 +3258,7 @@ async def successful_payment(message: Message):
     charge_id = payment_info.telegram_payment_charge_id
     now = datetime.now(timezone.utc)
 
+    referral_purchase_reward = None
     async with aiosqlite.connect(DB_NAME) as db:
         db.row_factory = aiosqlite.Row
         await db.execute("BEGIN IMMEDIATE")
@@ -1524,9 +3272,9 @@ async def successful_payment(message: Message):
         if (
             not payment
             or payment["tg_id"] != message.from_user.id
-            or payment["currency"] != "RUB"
+            or payment["currency"] not in ("RUB", "XTR")
             or payment["amount"] != payment_info.total_amount
-            or payment_info.currency != "RUB"
+            or payment_info.currency != payment["currency"]
         ):
             await db.rollback()
             await message.answer(
@@ -1579,27 +3327,268 @@ async def successful_payment(message: Message):
             WHERE payload = ? AND status = 'pending'
         """, (charge_id, now.isoformat(), payload))
 
+        referral_purchase_reward = await award_referral_purchase_bonus(
+            db, message.from_user.id
+        )
+        cashback_purchase_amount = (
+            payment["amount"] if payment["currency"] == "RUB"
+            else tariff["price"] * 100
+        )
+        cashback_reward = await award_cashback(
+            db, message.from_user.id, cashback_purchase_amount, "telegram_payment", payload
+        )
         await db.commit()
+
+    if referral_purchase_reward:
+        await notify_referral_purchase_bonus(*referral_purchase_reward)
+    if cashback_reward:
+        await notify_cashback(message.from_user.id, *cashback_reward)
 
     vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     vpn_details = (
-        f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
+        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
 
+    paid_label = (
+        f"{payment_info.total_amount / 100:.2f} ₽"
+        if payment_info.currency == "RUB"
+        else f"{payment_info.total_amount} ⭐"
+    )
     await message.answer(
-        "🎉 <b>Оплата прошла успешно!</b>\n\n"
+        " <b>ПОКУПКА ПРОШЛА УСПЕШНО!</b>\n"
+        "Спасибо, что выбираешь KYLE VPN. С наступающими праздниками! ✨\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
-        f"Оплачено: <b>{payment_info.total_amount / 100:.2f} ₽</b>\n"
+        f"Оплачено: <b>{paid_label}</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
         + vpn_details,
-        reply_markup=main_menu(),
+        reply_markup=main_menu_with_happ(vpn_link) if vpn_link else main_menu(),
+        parse_mode="HTML",
+        message_effect_id="5046509860389126442"
+    )
+
+
+
+WHEEL_PAID_SPIN_PRICE = 10
+
+
+def wheel_menu_keyboard(free_available):
+    free_text = "🎡 Бесплатно" if free_available else "⏳ Бесплатно позже"
+    rows = [
+        [
+            InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel_free_wait"),
+            InlineKeyboardButton(text="💰 За 10 ₽", callback_data="wheel_spin_paid")
+        ],
+        [InlineKeyboardButton(text="📜 История", callback_data="wheel_history")],
+        [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def wheel_free_available(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+            (tg_id,)
+        )
+        row = await cursor.fetchone()
+    if not row:
+        return True
+    try:
+        last_spin = datetime.fromisoformat(row[0])
+        if last_spin.tzinfo is None:
+            last_spin = last_spin.replace(tzinfo=timezone.utc)
+        return datetime.now(timezone.utc) - last_spin >= timedelta(hours=24)
+    except (TypeError, ValueError):
+        return False
+
+
+def wheel_prize():
+    # 35% — без выигрыша; остальные сектора начисляют бонусные рубли.
+    roll = secrets.randbelow(100)
+    if roll < 35:
+        return 0
+    if roll < 65:
+        return 2
+    if roll < 85:
+        return 5
+    if roll < 95:
+        return 10
+    if roll < 99:
+        return 25
+    return 50
+
+
+@dp.callback_query(F.data == "wheel")
+async def wheel_open(callback: CallbackQuery):
+    user = await get_user(callback.from_user.id)
+    if not user:
+        await save_user(callback.from_user)
+        user = await get_user(callback.from_user.id)
+    balance = await get_bonus_balance(callback.from_user.id)
+    free_available = await wheel_free_available(callback.from_user.id)
+    free_text = "доступно сейчас" if free_available else "будет доступно через 24 часа после прошлого бесплатного вращения"
+    await callback.message.edit_text(
+        " <b>КОЛЕСО ФОРТУНЫ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Испытай удачу и получи бонусные рубли на свой баланс!\n\n"
+        f"🎁 Бесплатная попытка: <b>{free_text}</b>\n"
+        f"💰 Дополнительное вращение: <b>{WHEEL_PAID_SPIN_PRICE} ₽</b>\n"
+        f"👛 Твой баланс: <b>{balance} ₽</b>\n\n"
+        "<i>Выигрыш сразу зачисляется на бонусный баланс.</i>",
+        reply_markup=wheel_menu_keyboard(free_available),
         parse_mode="HTML"
     )
+    await callback.answer()
+
+
+async def perform_wheel_spin(tg_id, spin_type):
+    if spin_type not in ("free", "paid"):
+        return False, "Неизвестный тип вращения.", 0, 0
+    prize = wheel_prize()
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        if spin_type == "free":
+            cursor = await db.execute(
+                "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+                (tg_id,)
+            )
+            row = await cursor.fetchone()
+            if row:
+                try:
+                    last_spin = datetime.fromisoformat(row[0])
+                    if last_spin.tzinfo is None:
+                        last_spin = last_spin.replace(tzinfo=timezone.utc)
+                except (TypeError, ValueError):
+                    await db.rollback()
+                    return False, "Не удалось проверить время предыдущего вращения. Попробуй позже.", 0, 0
+                if now - last_spin < timedelta(hours=24):
+                    await db.rollback()
+                    return False, "Бесплатное вращение будет доступно через 24 часа после прошлого.", 0, 0
+        else:
+            cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+            row = await cursor.fetchone()
+            balance = int(row[0] or 0) if row else 0
+            if balance < WHEEL_PAID_SPIN_PRICE:
+                await db.rollback()
+                return False, f"Недостаточно бонусов. Нужно {WHEEL_PAID_SPIN_PRICE} ₽, на балансе {balance} ₽.", 0, balance
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) - ? WHERE tg_id = ?",
+                (WHEEL_PAID_SPIN_PRICE, tg_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (tg_id, -WHEEL_PAID_SPIN_PRICE, "Дополнительное вращение колеса фортуны")
+            )
+        if prize:
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (prize, tg_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (tg_id, prize, "Выигрыш в колесе фортуны")
+            )
+        await db.execute(
+            "INSERT INTO wheel_spins (tg_id, spin_type, prize, created_at) VALUES (?, ?, ?, ?)",
+            (tg_id, spin_type, prize, now.isoformat())
+        )
+        cursor = await db.execute("SELECT balance FROM users WHERE tg_id = ?", (tg_id,))
+        balance_row = await cursor.fetchone()
+        balance = int(balance_row[0] or 0) if balance_row else 0
+        await db.commit()
+    return True, "", prize, balance
+
+
+@dp.callback_query(F.data.in_({"wheel_spin_free", "wheel_spin_paid"}))
+async def wheel_spin(callback: CallbackQuery):
+    spin_type = "free" if callback.data == "wheel_spin_free" else "paid"
+    ok, error, prize, balance = await perform_wheel_spin(callback.from_user.id, spin_type)
+    if not ok:
+        await callback.answer(error, show_alert=True)
+        return
+    if prize:
+        result = f"🎉 <b>ПОЗДРАВЛЯЕМ!</b>\nТы выиграл <b>{prize} ₽</b>!"
+    else:
+        result = "🙂 В этот раз без выигрыша. Удача обязательно улыбнётся в следующий раз!"
+    free_available = await wheel_free_available(callback.from_user.id)
+    await callback.message.edit_text(
+        "🎡 <b>ТВОЁ ВРАЩЕНИЕ ЗАВЕРШЕНО!</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"{result}\n\n"
+        f"💰 Бонусный баланс: <b>{balance} ₽</b>\n"
+        + ("🎁 Бесплатное вращение уже использовано." if not free_available else "🎁 Бесплатное вращение доступно."),
+        reply_markup=wheel_menu_keyboard(free_available),
+        parse_mode="HTML"
+    )
+    await callback.answer("Готово!")
+
+
+@dp.callback_query(F.data == "wheel_free_wait")
+async def wheel_free_wait(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT created_at FROM wheel_spins WHERE tg_id = ? AND spin_type = 'free' ORDER BY id DESC LIMIT 1",
+            (callback.from_user.id,)
+        )
+        row = await cursor.fetchone()
+
+    if not row:
+        await callback.answer("Бесплатное вращение доступно. Открой колесо заново.", show_alert=True)
+        return
+
+    try:
+        last_spin = datetime.fromisoformat(row[0])
+        if last_spin.tzinfo is None:
+            last_spin = last_spin.replace(tzinfo=timezone.utc)
+        remaining = timedelta(hours=24) - (datetime.now(timezone.utc) - last_spin)
+    except (TypeError, ValueError):
+        await callback.answer("Не удалось проверить время. Попробуй открыть колесо заново.", show_alert=True)
+        return
+
+    if remaining.total_seconds() <= 0:
+        await callback.answer("Бесплатное вращение уже доступно! Открой колесо заново.", show_alert=True)
+        return
+
+    total_minutes = max(1, int((remaining.total_seconds() + 59) // 60))
+    hours, minutes = divmod(total_minutes, 60)
+    wait_text = f"{hours} ч. {minutes} мин." if hours else f"{minutes} мин."
+    await callback.answer(f"⏳ Бесплатное вращение будет доступно через {wait_text}.", show_alert=True)
+
+
+@dp.callback_query(F.data == "wheel_history")
+async def wheel_history(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT spin_type, prize, created_at FROM wheel_spins WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (callback.from_user.id,)
+        )
+        rows = await cursor.fetchall()
+    lines = ["📜 <b>ИСТОРИЯ КОЛЕСА ФОРТУНЫ</b>", " ━━━━━━━━━━━━━ "]
+    if not rows:
+        lines.append("Пока вращений не было.")
+    else:
+        for spin_type, prize, created_at in rows:
+            kind = "Бесплатное" if spin_type == "free" else "За 10 ₽"
+            result = f"+{prize} ₽" if prize else "Без выигрыша"
+            lines.append(f"\n• <b>{kind}</b> — {result}\n  📅 {format_date(created_at)}")
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="⬅️ Назад", callback_data="gifts_bonus")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
 
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
 async def profile(event):
+    if isinstance(event, CallbackQuery):
+        # Убираем индикатор ожидания сразу: мониторинг VPN может отвечать медленно.
+        await event.answer("Обновляю профиль…")
     user = await get_user(event.from_user.id)
     if not user:
         await save_user(event.from_user)
@@ -1614,9 +3603,74 @@ async def profile(event):
         except (ValueError, TypeError):
             pass
 
+    days_left_text = ""
+    if active:
+        expiry = datetime.fromisoformat(subscription)
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        days_left = max(0, int((expiry - now).total_seconds() + 86399) // 86400)
+        days_left_text = f"\n⏳ Осталось дней: <b>{days_left}</b>"
+
     status = (
         f"🟢 Активна до {format_date(subscription)}"
         if active else "🔴 Не активна"
+    )
+    # Обновляем баланс после сетевого мониторинга: пользователь мог получить
+    # кэшбэк/бонус или потратить средства, пока профиль загружал статистику.
+    user = await get_user(event.from_user.id) or user
+    bonus_balance = await get_bonus_balance(event.from_user.id)
+
+    # Lifetime spend combines successful Telegram payments (stored in kopecks)
+    # and manually confirmed orders (stored in rubles).
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM payments "
+            "WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            (event.from_user.id,)
+        )
+        digital_spend = int((await cursor.fetchone())[0] or 0) / 100
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL AND order_type = 'subscription'",
+            (event.from_user.id,)
+        )
+        manual_spend = int((await cursor.fetchone())[0] or 0)
+
+    lifetime_spend = digital_spend + manual_spend
+    ranks = [
+        (0, "👤 GUEST", 149),
+        (149, "⚪ STANDARD", 279),
+        (279, "🔹 COMFORT", 399),
+        (399, "🔷 OPTIMUM", 499),
+        (499, "🟦 PLUS", 599),
+        (599, "🟪 ADVANCED", 699),
+        (699, "💠 PREMIUM", 799),
+        (799, "🚀 EXPERT", 899),
+        (899, "⭐ PRO", 949),
+        (949, "🌟 VIP", 1049),
+        (1049, "🏅 MAX", 1199),
+        (1199, "🔥 ULTRA", 1399),
+        (1399, "👑 LEGEND", 1599),
+        (1599, "💎 ELITE", 1999),
+        (1999, "♾️ INFINITY", None),
+    ]
+    rank_index = max(i for i, (threshold, _, _) in enumerate(ranks) if lifetime_spend >= threshold)
+    rank_threshold, rank_name, next_threshold = ranks[rank_index]
+    if next_threshold is None:
+        rank_progress = "🏆 Максимальный ранг достигнут!"
+    else:
+        remaining = max(0, next_threshold - lifetime_spend)
+        progress = min(10, int((lifetime_spend - rank_threshold) / (next_threshold - rank_threshold) * 10))
+        progress_bar = "▰" * progress + "▱" * (10 - progress)
+        rank_progress = (
+            f"Прогресс: <code>{progress_bar}</code>\n"
+            f"До следующего ранга: <b>{remaining:.0f} ₽</b>"
+        )
+
+    rank_text = (
+        f"<b>{rank_name}</b>\n"
+        f"Покупки за всё время: <b>{lifetime_spend:.0f} ₽</b>\n"
+        f"{rank_progress}"
     )
     traffic_text = "\n📊 Трафик: пока нет данных"
     activity_text = "\n📡 Статус соединения: нет данных"
@@ -1647,30 +3701,181 @@ async def profile(event):
     if int(user["vpn_disabled"] or 0):
         access_note = "\n🚫 VPN-доступ отключён администратором"
 
+    subscription_label = (
+        "🟢 <b>ДОСТУП АКТИВЕН</b>" if active
+        else "⚪ <b>НЕТ АКТИВНОЙ ПОДПИСКИ</b>"
+    )
+    connection_label = (
+        "🟢 В сети" if "🟢 Сейчас онлайн" in activity_text
+        else "⚪ Не в сети" if "⚪ Не в сети" in activity_text
+        else "⚪ Нет данных"
+    )
     text = (
-        "👤 <b>ЛИЧНЫЙ КАБИНЕТ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"Имя: <b>{escape(user['first_name'] or 'Пользователь')}</b>\n"
-        f"ID: <code>{event.from_user.id}</code>\n\n"
-        f"📡 Подписка: <b>{status}</b>"
-        f"{access_note}"
+        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
+        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
+        f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
+        f"<code>ID {event.from_user.id}</code>\n\n"
+        "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
+        f"{rank_text}\n\n"
+        "📡 <b>СТАТУС ПОДПИСКИ</b>\n"
+        f"{subscription_label}\n"
+        f"{'Действует до: <b>' + format_date(subscription) + '</b>' if active else 'Выбери тариф, чтобы открыть доступ.'}"
+        f"{days_left_text}\n\n"
+        "💎 <b>БОНУСНЫЙ СЧЁТ</b>\n"
+        f"<b>{bonus_balance} ₽</b>"
+        f"{access_note}\n\n"
+        "📊 <b>СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
+        f"Подключение: <b>{connection_label}</b>"
         f"{traffic_text}"
-        f"{activity_text}\n\n"
-        f"🎁 Пробный период: <b>{'Использован' if user['trial_used'] else 'Доступен'}</b>\n"
-        f"👥 Приглашено друзей: <b>{await referral_count(event.from_user.id)}</b>"
+        f"{activity_text if 'Последняя активность' in activity_text else ''}\n\n"
+        "🎁 <b>ТВОИ ПРИВИЛЕГИИ</b>\n"
+        f"Пробный период: <b>{'Уже использован' if user['trial_used'] else 'Можно активировать'}</b>\n"
+        f"Друзей приглашено: <b>{await referral_count(event.from_user.id)}</b>"
     )
     keyboard = navigation_menu(extra_rows=[
         [
-            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
-            InlineKeyboardButton(text="🌍 Мои подключения", callback_data="connection")
+            InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
+            InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
-        [InlineKeyboardButton(text="🛒 Выбрать тариф", callback_data="shop")]
+        [InlineKeyboardButton(text="🌐 Подключения", callback_data="connection")],
+        [
+            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
     else:
         await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
-        await event.answer()
+
+
+@dp.callback_query(F.data == "payment_history")
+async def payment_history(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    items = []
+
+    status_labels = {
+        "paid": "✅ Оплачен",
+        "pending": "🕓 Ожидает оплаты",
+        "awaiting_payment": "🕓 Ожидает перевод",
+        "payment_reported": "🔎 Проверяется",
+        "processing": "⚙️ Обрабатывается",
+        "failed": "❌ Не выполнен",
+        "rejected": "🚫 Отклонён",
+    }
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        # Telegram Stars: сумма хранится в звёздах, не в рублях.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, currency, status, created_at, paid_at "
+            "FROM payments WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, currency, status, created_at, paid_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": paid_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ⭐" if currency == "XTR" else f"{int(amount or 0)} ₽",
+                "method": "Telegram Stars ⭐" if currency == "XTR" else "Онлайн-оплата",
+                "status": status_labels.get(status, status),
+            })
+
+        # Переводы: показываем и оплаченные, и ожидающие проверки заявки.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, status, created_at, confirmed_at, order_type "
+            "FROM manual_orders WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, status, created_at, confirmed_at, order_type in await cursor.fetchall():
+            if order_type != "subscription":
+                continue
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": confirmed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Переводом 💳",
+                "status": status_labels.get(status, status),
+            })
+
+        # Покупки за бонусы учитываются отдельно от обычных платежей.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, status, created_at, completed_at "
+            "FROM bonus_orders WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, status, created_at, completed_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": completed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Бонусный баланс 💰",
+                "status": status_labels.get(status, status),
+            })
+
+    items.sort(key=lambda item: item["date"] or "", reverse=True)
+    lines = ["📜 <b>ИСТОРИЯ ПОКУПОК KYLE VPN</b>", " ━━━━━━━━━━━━━ "]
+    if not items:
+        lines.append("Покупок пока нет. Самое время выбрать свой тариф! 🚀")
+    else:
+        for index, item in enumerate(items[:10], 1):
+            lines.append(
+                f"\n<b>{index}. {escape(item['name'])}</b>\n"
+                f"💳 Сумма: <b>{escape(item['amount'])}</b>\n"
+                f"🧾 Способ: {escape(item['method'])}\n"
+                f"📌 Статус: {escape(item['status'])}\n"
+                f"📅 Дата: {format_date(item['date'])}"
+            )
+        if len(items) > 10:
+            lines.append(f"\nПоказаны последние 10 из {len(items)} заказов.")
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Вернуться в кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "bonus_history")
+async def bonus_history(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (callback.from_user.id,)
+        )
+        rows = await cursor.fetchall()
+
+    balance = await get_bonus_balance(callback.from_user.id)
+    lines = [
+        "💰 <b>ИСТОРИЯ БОНУСНОГО БАЛАНСА</b>",
+        " ━━━━━━━━━━━━━ ",
+        f"Текущий баланс: <b>{balance} ₽</b>",
+    ]
+    if not rows:
+        lines.append("\nОпераций пока нет.")
+    else:
+        for amount, reason, created_at in rows:
+            sign = "+" if amount > 0 else ""
+            lines.append(
+                f"\n• <b>{sign}{amount} ₽</b> — {escape(reason)}"
+                f"\n  📅 {format_date(created_at)}"
+            )
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="👤 Вернуться в кабинет", callback_data="profile"),
+            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
 
 
 async def referral_count(tg_id):
@@ -1683,67 +3888,82 @@ async def referral_count(tg_id):
 
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
-    user = await get_user(callback.from_user.id)
-    subscription = user["subscription_until"] if user else None
-    active = False
-    if subscription:
+    # Сразу убираем индикатор ожидания Telegram, не дожидаясь ответа VPN-панели.
+    await callback.answer("Загружаю подключения…")
+    try:
+        user = await get_user(callback.from_user.id)
+        subscription = user["subscription_until"] if user else None
+        active = False
+        expiry = None
+
+        if subscription:
+            try:
+                expiry = datetime.fromisoformat(subscription)
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                active = expiry > datetime.now(timezone.utc)
+            except (ValueError, TypeError):
+                active = False
+
+        vpn_link = None
+        if active:
+            vpn_link, vpn_error = await vpn_link_or_error(
+                callback.from_user.id, expiry
+            )
+            vpn_details = (
+                f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
+                "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+                if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+            )
+            text = (
+                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🟢 Подписка активна.\n"
+                f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
+                "📱 Лимит: до 3 одновременных IP-подключений."
+                + vpn_details
+            )
+        else:
+            text = (
+                "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🔴 Активной подписки пока нет.\n\n"
+                "Выбери тариф или активируй пробный период."
+            )
+
+        await callback.message.edit_text(
+            text,
+            reply_markup=navigation_menu(extra_rows=[[
+                InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
+                InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
+            ]]),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Connection menu failed for {callback.from_user.id}: {str(exc)[:300]}")
         try:
-            active = datetime.fromisoformat(subscription) > datetime.now(timezone.utc)
-        except (ValueError, TypeError):
-            pass
-
-    if active:
-        vpn_link, vpn_error = await vpn_link_or_error(
-            callback.from_user.id, datetime.fromisoformat(subscription)
-        )
-        vpn_details = (
-            f"\n🔗 <b>Ссылка для Happy:</b>\n<code>{escape(vpn_link)}</code>"
-            if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
-        )
-        text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🟢 Подписка активна.\n"
-            f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
-            "📱 Лимит: до 3 одновременных IP-подключений."
-            + vpn_details
-        )
-    else:
-        text = (
-            "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🔴 Активной подписки пока нет.\n\n"
-            "Выбери тариф или активируй пробный период."
-        )
-
-    await callback.message.edit_text(
-        text,
-        reply_markup=navigation_menu(extra_rows=[[
-            InlineKeyboardButton(text="🛒 Тарифы", callback_data="shop"),
-            InlineKeyboardButton(text="👤 Кабинет", callback_data="profile")
-        ]]),
-        parse_mode="HTML"
-    )
-    await callback.answer()
+            await callback.message.answer(
+                "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                reply_markup=navigation_menu()
+            )
+        except Exception as send_exc:
+            print(f"Connection fallback failed: {str(send_exc)[:200]}")
 
 
 @dp.message(Command("help"))
+@dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Мы поможем разобраться с ботом и подпиской.\n\n"
-        "💬 Нажми кнопку ниже, чтобы связаться с поддержкой.\n"
+        "<b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Поможем разобраться с ботом, подключением и подпиской.\n\n"
+        "💬 Нажми кнопку ниже, чтобы связаться с нашей поддержкой.\n"
         "📚 Информация о сервисе и правила доступны на сайте."
     )
     keyboard = navigation_menu(extra_rows=[
-        [InlineKeyboardButton(text="💬 Написать в поддержку", url="https://t.me/denisabi")],
-        [
-            InlineKeyboardButton(text="ℹ️ О сервисе", url="https://kyle-vpn-site.vercel.app/about.html"),
-            InlineKeyboardButton(text="📄 Правила", url="https://kyle-vpn-site.vercel.app/terms.html")
-        ],
-        [InlineKeyboardButton(text="🔐 Конфиденциальность", url="https://kyle-vpn-site.vercel.app/privacy.html")]
+        [InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")],
+        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
@@ -1824,7 +4044,7 @@ async def grant_subscription(message: Message):
     end = await activate_subscription(target_id, days)
     vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
     vpn_details = (
-        f"\nСсылка для Happy:\n<code>{escape(vpn_link)}</code>"
+        "\n\nКнопка подключения отправлена пользователю."
         if vpn_link else f"\n⚠️ {vpn_error}"
     )
     await message.answer(
@@ -1842,7 +4062,12 @@ async def grant_subscription(message: Message):
             target_id,
             "🎉 Твоя подписка KYLE VPN активирована!\n"
             f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
-            "Реальный VPN-доступ будет доступен после запуска сервера.",
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if vpn_link else "⚠️ Не удалось подготовить ссылку подключения. Напиши в поддержку.",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]])
+                if vpn_link else None
+            ),
             parse_mode="HTML"
         )
     except Exception:
@@ -1856,7 +4081,7 @@ async def admin_panel(message: Message):
         return
     await message.answer(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         "Управление KYLE VPN. Выбери действие:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [
@@ -2188,7 +4413,7 @@ async def admin_monitor(callback: CallbackQuery):
     online_count = sum(1 for item in rows if item["online"])
     lines = [
         "📡 <b>МОНИТОРИНГ KYLE VPN</b>",
-        "━━━━━━━━━━━━━━━━━━",
+        " ━━━━━━━━━━━━━ ",
         f"👥 Пользователей: <b>{len(rows)}</b>",
         f"🟢 Сейчас онлайн: <b>{online_count}</b>",
         f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
@@ -2306,7 +4531,7 @@ async def render_admin_user(callback, tg_id):
     )
     body = (
         "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        " ━━━━━━━━━━━━━ \n"
         f"Имя: <b>{first_name}</b>\n"
         f"Username: {username}\n"
         f"Telegram ID: <code>{tg_id}</code>\n"
@@ -2432,7 +4657,7 @@ async def admin_subscriptions(callback: CallbackQuery):
 
     lines = [
         "⏳ <b>УПРАВЛЕНИЕ ПОДПИСКАМИ</b>",
-        "━━━━━━━━━━━━━━━━━━",
+        " ━━━━━━━━━━━━━ ",
         f"🟢 Активных: <b>{active_count}</b>",
         f"⚠️ Истекают за 7 дней: <b>{len(expiring)}</b>",
         f"🔴 Истекли: <b>{expired_count}</b>",
@@ -2745,7 +4970,7 @@ async def admin_extend_apply(callback: CallbackQuery):
         "✅ Подписка продлена на 30 дней.\n"
         f"Пользователь: <code>{tg_id}</code>\n"
         f"Действует до: <b>{format_date(end.isoformat())}</b>\n"
-        + (f"Ссылка для Happy:\n<code>{escape(link)}</code>" if link else f"⚠️ {escape(error or 'Не удалось обновить VPN') }"),
+        + ("\nКнопка подключения отправлена пользователю." if link else f"⚠️ {escape(error or 'Не удалось обновить VPN')}"),
         reply_markup=navigation_menu(
             back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
         ),
@@ -2755,11 +4980,109 @@ async def admin_extend_apply(callback: CallbackQuery):
         await bot.send_message(
             tg_id,
             f"🎉 Твоя подписка KYLE VPN продлена на 30 дней!\n"
-            f"Действует до: <b>{format_date(end.isoformat())}</b>.",
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if link else
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            f"⚠️ {escape(error or 'Не удалось обновить VPN')}",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(link)]])
+                if link else None
+            ),
             parse_mode="HTML"
         )
     except Exception:
         pass
+
+
+async def collect_admin_analytics():
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat()
+    cutoff_7d = (now - timedelta(days=7)).isoformat()
+    cutoff_30d = (now - timedelta(days=30)).isoformat()
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute("SELECT COUNT(*) FROM users")
+        users_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL AND subscription_until > ?",
+            (now_text,)
+        )
+        active_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
+        referral_balance = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_7d,)
+        )
+        new_7d = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_30d,)
+        )
+        new_30d = (await cursor.fetchone())[0]
+
+        revenue = {}
+        periods = [
+            ("За всё время", None),
+            ("За 30 дней", cutoff_30d),
+            ("За 7 дней", cutoff_7d)
+        ]
+        for label, cutoff in periods:
+            if cutoff:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL AND datetime(paid_at) >= datetime(?)",
+                    (cutoff,)
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL AND datetime(confirmed_at) >= datetime(?)",
+                    (cutoff,)
+                )
+            else:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL"
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL"
+                )
+            manual_count, manual_amount = await cursor.fetchone()
+            revenue[label] = {
+                "count": int(digital_count or 0) + int(manual_count or 0),
+                "amount": float(digital_amount or 0) / 100 + float(manual_amount or 0)
+            }
+
+    return {
+        "users": users_count,
+        "active": active_count,
+        "new_7d": new_7d,
+        "new_30d": new_30d,
+        "referral_balance": referral_balance,
+        "revenue": revenue
+    }
+
+
+def format_admin_analytics(data):
+    revenue = data["revenue"]
+    return (
+        "📊 <b>АНАЛИТИКА KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"👥 Всего пользователей: <b>{data['users']}</b>\n"
+        f"🟢 Активных подписок: <b>{data['active']}</b>\n"
+        f"🆕 Новых за 7 дней: <b>{data['new_7d']}</b>\n"
+        f"🆕 Новых за 30 дней: <b>{data['new_30d']}</b>\n\n"
+        "💰 <b>ПОДТВЕРЖДЁННАЯ ВЫРУЧКА</b>\n"
+        f"За всё время: <b>{revenue['За всё время']['amount']:.0f} ₽</b> · оплат: {revenue['За всё время']['count']}\n"
+        f"За 30 дней: <b>{revenue['За 30 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 30 дней']['count']}\n"
+        f"За 7 дней: <b>{revenue['За 7 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 7 дней']['count']}\n\n"
+        f"🎁 Бонусный баланс пользователей: <b>{data['referral_balance']} ₽</b>\n"
+        "<i>Учитываются только успешные платежи и заявки, подтверждённые администратором. Ожидающие оплаты не входят в выручку.</i>"
+    )
 
 
 @dp.callback_query(F.data == "admin_stats")
@@ -2767,23 +5090,24 @@ async def admin_stats_button(callback: CallbackQuery):
     if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
         await callback.answer("Нет доступа.", show_alert=True)
         return
-
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute("SELECT COUNT(*) FROM users")
-        users_count = (await cursor.fetchone())[0]
-        cursor = await db.execute(
-            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL AND subscription_until > ?",
-            (datetime.now(timezone.utc).isoformat(),)
+    try:
+        data = await collect_admin_analytics()
+        await callback.message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
         )
-        active_count = (await cursor.fetchone())[0]
-
-    await callback.message.answer(
-        "📊 <b>Статистика KYLE VPN</b>\n\n"
-        f"👥 Всего пользователей: <b>{users_count}</b>\n"
-        f"🟢 Активных подписок: <b>{active_count}</b>",
-        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
-        parse_mode="HTML"
-    )
+    except Exception as exc:
+        print(f"Admin analytics failed: {str(exc)[:200]}")
+        await callback.message.answer(
+            "⚠️ Не удалось загрузить аналитику. Проверь логи бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
     await callback.answer()
 
 
@@ -2792,27 +5116,21 @@ async def admin_stats(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
         await message.answer("⛔ Эта команда доступна только администратору.")
         return
-
-    async with aiosqlite.connect(DB_NAME) as db:
-        cursor = await db.execute("SELECT COUNT(*) FROM users")
-        users_count = (await cursor.fetchone())[0]
-        cursor = await db.execute(
-            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL "
-            "AND subscription_until > ?",
-            (datetime.now(timezone.utc).isoformat(),)
+    try:
+        data = await collect_admin_analytics()
+        await message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
         )
-        active_count = (await cursor.fetchone())[0]
-        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
-        referral_balance = (await cursor.fetchone())[0]
-
-    await message.answer(
-        "📊 <b>Статистика KYLE VPN</b>\n\n"
-        f"👥 Всего пользователей: <b>{users_count}</b>\n"
-        f"🟢 Активных подписок: <b>{active_count}</b>\n"
-        f"💰 Старые бонусы на балансах: <b>{referral_balance} ₽</b>",
-        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
-        parse_mode="HTML"
-    )
+    except Exception as exc:
+        print(f"Admin analytics command failed: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось загрузить аналитику. Проверь логи бота.")
 
 
 async def send_subscription_reminder(user_id, subscription_until, reminder_type):
@@ -2924,11 +5242,193 @@ async def subscription_reminder_loop():
         await asyncio.sleep(6 * 60 * 60)
 
 
+
+def miniapp_api_authorized(request):
+    supplied = request.headers.get("X-Kyle-Internal-Token", "")
+    return bool(MINIAPP_API_SECRET) and secrets.compare_digest(
+        supplied, MINIAPP_API_SECRET
+    )
+
+
+def miniapp_parse_tg_id(request):
+    try:
+        tg_id = int(request.query.get("tg_id", ""))
+        return tg_id if tg_id > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def miniapp_api_overview(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+
+    user = await get_user(tg_id)
+    if not user:
+        return web.json_response({"error": "User not found"}, status=404)
+
+    now = datetime.now(timezone.utc)
+    subscription_until = user["subscription_until"]
+    active = False
+    days_left = 0
+    if subscription_until:
+        try:
+            expiry = datetime.fromisoformat(subscription_until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            active = expiry > now
+            if active:
+                days_left = max(0, int((expiry - now).total_seconds() + 86399) // 86400)
+        except (TypeError, ValueError):
+            pass
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM payments "
+            "WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            (tg_id,)
+        )
+        digital_spend = int((await cursor.fetchone())[0] or 0) / 100
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            (tg_id,)
+        )
+        manual_spend = int((await cursor.fetchone())[0] or 0)
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (tg_id,)
+        )
+        referral_count = int((await cursor.fetchone())[0] or 0)
+
+    lifetime_spend = digital_spend + manual_spend
+    ranks = [
+        (0, "Бронза", 500),
+        (500, "Серебро", 1500),
+        (1500, "Золото", 3000),
+        (3000, "Алмаз", 5000),
+        (5000, "Легенда", None),
+    ]
+    rank_index = max(
+        i for i, (threshold, _, _) in enumerate(ranks)
+        if lifetime_spend >= threshold
+    )
+    rank_threshold, rank_name, next_threshold = ranks[rank_index]
+    rank_progress = 100 if next_threshold is None else min(
+        100,
+        max(0, int((lifetime_spend - rank_threshold) /
+                   (next_threshold - rank_threshold) * 100))
+    )
+
+    return web.json_response({
+        "user": {
+            "id": tg_id,
+            "first_name": user["first_name"] or "",
+            "username": user["username"] or ""
+        },
+        "subscription": {
+            "active": active,
+            "until": subscription_until,
+            "days_left": days_left,
+            "trial_used": bool(user["trial_used"]),
+            "vpn_disabled": bool(user["vpn_disabled"] or 0)
+        },
+        "balance": await get_bonus_balance(tg_id),
+        "rank": {
+            "name": rank_name,
+            "lifetime_spend": round(lifetime_spend, 2),
+            "progress": rank_progress,
+            "next_threshold": next_threshold
+        },
+        "referral_count": referral_count,
+        "wheel": {
+            "free_available": await wheel_free_available(tg_id),
+            "paid_spin_price": WHEEL_PAID_SPIN_PRICE
+        }
+    })
+
+
+async def miniapp_api_history(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 20",
+            (tg_id,)
+        )
+        transactions = [dict(row) for row in await cursor.fetchall()]
+        cursor = await db.execute(
+            "SELECT spin_type, prize, created_at FROM wheel_spins "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (tg_id,)
+        )
+        spins = [dict(row) for row in await cursor.fetchall()]
+
+    return web.json_response({
+        "transactions": transactions,
+        "spins": spins
+    })
+
+
+async def miniapp_api_wheel_spin(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid request"}, status=400)
+
+    try:
+        tg_id = int(payload.get("tg_id", 0))
+    except (TypeError, ValueError):
+        tg_id = 0
+    spin_type = payload.get("spin_type")
+    if tg_id <= 0 or spin_type not in ("free", "paid"):
+        return web.json_response({"error": "Invalid spin request"}, status=400)
+
+    user = await get_user(tg_id)
+    if not user:
+        return web.json_response({"error": "User not found"}, status=404)
+
+    ok, error, prize, balance = await perform_wheel_spin(tg_id, spin_type)
+    if not ok:
+        return web.json_response({"error": error, "balance": balance}, status=409)
+    return web.json_response({
+        "ok": True,
+        "spin_type": spin_type,
+        "prize": prize,
+        "balance": balance
+    })
+
+
+async def start_miniapp_api():
+    app = web.Application(client_max_size=16 * 1024)
+    app.router.add_get("/miniapp/overview", miniapp_api_overview)
+    app.router.add_get("/miniapp/history", miniapp_api_history)
+    app.router.add_post("/miniapp/wheel/spin", miniapp_api_wheel_spin)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", "8080"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"KYLE VPN Mini App API listening on port {port}")
+    return runner
+
+
 async def main():
     if not TOKEN:
         raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
 
     await init_db()
+    api_runner = await start_miniapp_api()
 
     await bot.set_my_commands([
         BotCommand(command="start", description="Главное меню"),
@@ -2957,6 +5457,7 @@ async def main():
             await reminder_task
         except asyncio.CancelledError:
             pass
+        await api_runner.cleanup()
 
 
 if __name__ == "__main__":
