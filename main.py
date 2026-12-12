@@ -4687,9 +4687,9 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\\n"
-        " ━━━━━━━━━━━━━ \\n"
-        "Привет! 👋 Чем мы можем тебе помочь?\\n\\n"
+        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Привет! 👋 Чем мы можем тебе помочь?\n\n"
         "Выбери категорию обращения:"
     )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
@@ -4725,9 +4725,9 @@ async def support_category_handler(callback: CallbackQuery):
     }
     title, prompt = categories.get(callback.data, categories["support_cat_other"])
     text = (
-        f"{title}\\n"
-        " ━━━━━━━━━━━━━ \\n"
-        f"{prompt}\\n\\n"
+        f"{title}\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"{prompt}\n\n"
         "Нажми кнопку ниже, чтобы написать в поддержку."
     )
     keyboard = navigation_menu(
