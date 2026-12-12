@@ -4729,10 +4729,10 @@ async def support_category_handler(callback: CallbackQuery):
     title, prompt = categories.get(callback.data, categories["support_cat_other"])
     SUPPORT_SESSIONS[callback.from_user.id] = title
     text = (
-        "🆘 <b>ОБРАЩЕНИЕ В ПОДДЕРЖКУ KYLE VPN</b>\\n"
-        f"{title}\\n"
-        "━━━━━━━━━━━━━\\n"
-        f"{prompt}\\n\\n"
+        "🆘 <b>ОБРАЩЕНИЕ В ПОДДЕРЖКУ KYLE VPN</b>\n"
+        f"{title}\n"
+        "━━━━━━━━━━━━━\n"
+        f"{prompt}\n\n"
         "✉️ Отправь сообщение сюда — мы передадим его администратору."
     )
     keyboard = navigation_menu(
@@ -4762,11 +4762,11 @@ async def support_message_handler(message: Message):
     full_name = escape(user.full_name or "Без имени")
     username = f"@{escape(user.username)}" if user.username else "не указан"
     header = (
-        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\\n"
-        f"{category}\\n"
-        "━━━━━━━━━━━━━\\n"
-        f"👤 Клиент: {full_name}\\n"
-        f"🔗 Username: {username}\\n"
+        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\n"
+        f"{category}\n"
+        "━━━━━━━━━━━━━\n"
+        f"👤 Клиент: {full_name}\n"
+        f"🔗 Username: {username}\n"
         f"🆔 ID: <code>{user.id}</code>"
     )
     try:
