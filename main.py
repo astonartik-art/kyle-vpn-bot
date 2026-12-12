@@ -4088,10 +4088,7 @@ async def connection(callback: CallbackQuery):
             print(f"Connection fallback failed: {str(send_exc)[:200]}")
 
 
-@dp.message(Command("help"))
-@dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
-@dp.callback_query(F.data == "help")
-async def help_handler(event):
+def support_menu_content():
     text = (
         "🛟 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
@@ -4103,11 +4100,26 @@ async def help_handler(event):
     keyboard = navigation_menu(extra_rows=[
         [InlineKeyboardButton(text="💬 Написать @denisabi", url="https://t.me/denisabi")]
     ])
-    if isinstance(event, Message):
-        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
-    else:
-        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
-        await event.answer()
+    return text, keyboard
+
+
+@dp.message(Command("help"))
+@dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
+async def help_message_handler(message: Message):
+    text, keyboard = support_menu_content()
+    await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "help")
+async def help_callback_handler(callback: CallbackQuery):
+    # Acknowledge immediately so Telegram does not keep the button in loading state.
+    await callback.answer()
+    text, keyboard = support_menu_content()
+    try:
+        await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+    except Exception as exc:
+        print(f"Support menu edit failed for {callback.from_user.id}: {str(exc)[:240]}")
+        await callback.message.answer(text, reply_markup=keyboard, parse_mode="HTML")
 
 
 @dp.message(Command("xuitest"))
