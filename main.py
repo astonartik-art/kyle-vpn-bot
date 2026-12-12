@@ -4093,15 +4093,15 @@ async def connection(callback: CallbackQuery):
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
     text = (
-        "<b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        "🛟 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
-        "Поможем разобраться с ботом, подключением и подпиской.\n\n"
-        "💬 Нажми кнопку ниже, чтобы связаться с нашей поддержкой.\n"
-        "📚 Информация о сервисе и правила доступны на сайте."
+        "Если возникли вопросы по оплате, подписке или подключению VPN — "
+        "мы поможем разобраться.\n\n"
+        "💬 <b>Связь с администратором:</b> @denisabi\n"
+        "Нажми кнопку ниже, чтобы открыть личный чат и написать нам."
     )
     keyboard = navigation_menu(extra_rows=[
-        [InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")],
-        [InlineKeyboardButton(text="ℹ️ Информация", callback_data="information")]
+        [InlineKeyboardButton(text="💬 Написать @denisabi", url="https://t.me/denisabi")]
     ])
     if isinstance(event, Message):
         await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
