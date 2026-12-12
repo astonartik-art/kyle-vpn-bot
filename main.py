@@ -4689,36 +4689,29 @@ async def connection(callback: CallbackQuery):
 @dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
 @dp.callback_query(F.data == "help")
 async def help_handler(event):
-    text = (
-        "🆘 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
-        "Привет! 👋 Чем мы можем тебе помочь?\n\n"
-        "Выбери категорию обращения:"
-    )
-    keyboard = InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="🔌 Подключение", callback_data="support_cat_connection"),
-            InlineKeyboardButton(text="💳 Оплата", callback_data="support_cat_payment")
-        ],
-        [
-            InlineKeyboardButton(text="📅 Подписка", callback_data="support_cat_subscription"),
-            InlineKeyboardButton(text="🎁 Подарки и бонусы", callback_data="support_cat_gifts")
-        ],
-        [InlineKeyboardButton(text="👨‍💻 Другой вопрос", callback_data="support_cat_other")],
-        [
-            InlineKeyboardButton(text="⬅️ Назад", callback_data="home"),
-            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-        ]
-    ])
+    # Support center is temporarily disabled; route every entry point to main menu.
     if isinstance(event, Message):
-        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
+        await send_main_menu(event.chat.id, main_menu_text())
     else:
-        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+        await event.message.edit_text(
+            main_menu_text(),
+            reply_markup=main_menu(),
+            parse_mode="HTML"
+        )
         await event.answer()
 
 
 @dp.callback_query(F.data.startswith("support_cat_"))
 async def support_category_handler(callback: CallbackQuery):
+    # Ignore stale category buttons while support is temporarily disabled.
+    await callback.message.edit_text(
+        main_menu_text(),
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+    return
+
     categories = {
         "support_cat_connection": ("🔌 <b>КАТЕГОРИЯ: ПОДКЛЮЧЕНИЕ</b>", "Расскажи, на каком устройстве используешь VPN и что происходит при подключении."),
         "support_cat_payment": ("💳 <b>КАТЕГОРИЯ: ОПЛАТА</b>", "Укажи способ оплаты и номер заявки, если он есть. Не отправляй данные банковской карты."),
