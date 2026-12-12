@@ -4768,13 +4768,13 @@ async def support_message_handler(message: Message):
     problem_text = message.text or message.caption or ""
     header = (
         "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\n"
-        f"{category}\\n"
-        "━━━━━━━━━━━━━\\n"
-        f"👤 Клиент: {full_name}\\n"
-        f"🔗 Username: {username}\\n"
-        f"🆔 ID: <code>{user.id}</code>\\n"
-        "━━━━━━━━━━━━━\\n"
-        f"📝 <b>ТЕКСТ ПРОБЛЕМЫ:</b>\\n{escape(problem_text) if problem_text else 'Сообщение во вложении'}"
+        f"{category}\n"
+        "━━━━━━━━━━━━━\n"
+        f"👤 Клиент: {full_name}\n"
+        f"🔗 Username: {username}\n"
+        f"🆔 ID: <code>{user.id}</code>\n"
+        "━━━━━━━━━━━━━\n"
+        f"📝 <b>ТЕКСТ ПРОБЛЕМЫ:</b>\n{escape(problem_text) if problem_text else 'Сообщение во вложении'}"
     )
     try:
         admin_chat_id = int(ADMIN_ID)
