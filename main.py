@@ -41,6 +41,9 @@ REFERRAL_REWARD_RUBLES = 10
 bot = Bot(token=TOKEN) if TOKEN else None
 dp = Dispatcher()
 
+# Active support category per user while they compose a support request.
+SUPPORT_SESSIONS = {}
+
 TRIAL_HOURS = 24
 
 TARIFFS = {
@@ -4717,27 +4720,66 @@ async def help_handler(event):
 @dp.callback_query(F.data.startswith("support_cat_"))
 async def support_category_handler(callback: CallbackQuery):
     categories = {
-        "support_cat_connection": ("🔌 <b>КАТЕГОРИЯ: ПОДКЛЮЧЕНИЕ</b>", "Расскажи оператору, на каком устройстве используешь VPN и что происходит при подключении."),
+        "support_cat_connection": ("🔌 <b>КАТЕГОРИЯ: ПОДКЛЮЧЕНИЕ</b>", "Расскажи, на каком устройстве используешь VPN и что происходит при подключении."),
         "support_cat_payment": ("💳 <b>КАТЕГОРИЯ: ОПЛАТА</b>", "Укажи способ оплаты и номер заявки, если он есть. Не отправляй данные банковской карты."),
         "support_cat_subscription": ("📅 <b>КАТЕГОРИЯ: ПОДПИСКА</b>", "Опиши, что случилось с подпиской. Если есть номер заказа, приложи его."),
         "support_cat_gifts": ("🎁 <b>КАТЕГОРИЯ: ПОДАРКИ И БОНУСЫ</b>", "Расскажи, что не получилось с подарком, бонусами или промокодом."),
-        "support_cat_other": ("👨‍💻 <b>КАТЕГОРИЯ: ДРУГОЙ ВОПРОС</b>", "Кратко опиши свой вопрос оператору.")
+        "support_cat_other": ("👨‍💻 <b>КАТЕГОРИЯ: ДРУГОЙ ВОПРОС</b>", "Кратко опиши свой вопрос.")
     }
     title, prompt = categories.get(callback.data, categories["support_cat_other"])
+    SUPPORT_SESSIONS[callback.from_user.id] = title
     text = (
         "🆘 <b>ОБРАЩЕНИЕ В ПОДДЕРЖКУ KYLE VPN</b>\\n"
         f"{title}\\n"
         "━━━━━━━━━━━━━\\n"
         f"{prompt}\\n\\n"
-        "Нажми кнопку ниже, чтобы написать в поддержку."
+        "✉️ Отправь сообщение сюда — мы передадим его администратору."
     )
     keyboard = navigation_menu(
-        back_callback="help",
-        back_text="⬅️ К категориям",
-        extra_rows=[[InlineKeyboardButton(text="💬 Написать оператору", url="https://t.me/denisabi")]]
+        back_callback="support_cancel",
+        back_text="✖️ Отменить обращение"
     )
     await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
     await callback.answer()
+
+
+@dp.callback_query(F.data == "support_cancel")
+async def support_cancel_handler(callback: CallbackQuery):
+    SUPPORT_SESSIONS.pop(callback.from_user.id, None)
+    await callback.message.edit_text(
+        "Обращение отменено. Если понадобится помощь, выбери категорию снова.",
+        reply_markup=navigation_menu(back_callback="help", back_text="⬅️ К поддержке")
+    )
+    await callback.answer()
+
+
+@dp.message(F.chat.type == "private")
+async def support_message_handler(message: Message):
+    category = SUPPORT_SESSIONS.get(message.from_user.id)
+    if not category or not ADMIN_ID:
+        return
+    user = message.from_user
+    full_name = escape(user.full_name or "Без имени")
+    username = f"@{escape(user.username)}" if user.username else "не указан"
+    header = (
+        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\\n"
+        f"{category}\\n"
+        "━━━━━━━━━━━━━\\n"
+        f"👤 Клиент: {full_name}\\n"
+        f"🔗 Username: {username}\\n"
+        f"🆔 ID: <code>{user.id}</code>"
+    )
+    try:
+        await bot.send_message(int(ADMIN_ID), header, parse_mode="HTML")
+        await bot.copy_message(
+            chat_id=int(ADMIN_ID),
+            from_chat_id=message.chat.id,
+            message_id=message.message_id
+        )
+        await message.answer("✅ Обращение отправлено администратору. Ожидай ответа.")
+    except Exception as exc:
+        print(f"Support forwarding failed: {str(exc)[:300]}")
+        await message.answer("⚠️ Не удалось отправить обращение. Попробуй позже или напиши напрямую @denisabi.")
 
 
 @dp.message(Command("xuitest"))
