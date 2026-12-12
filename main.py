@@ -3429,8 +3429,16 @@ async def bonus_confirm(callback: CallbackQuery):
             await db.rollback()
 
     if not order_id:
-        await callback.message.answer(
-            f"Недостаточно бонусов. На балансе {balance} ₽, нужно {tariff['price']} ₽."
+        await callback.message.edit_text(
+            f"❌ <b>НЕДОСТАТОЧНО БОНУСОВ</b>\n"
+            " ━━━━━━━━━━━━━ \n"
+            f"👛 На балансе: <b>{balance} ₽</b>\n"
+            f"💰 Нужно: <b>{tariff['price']} ₽</b>\n\n"
+            "Пополните бонусный баланс или вернитесь к выбору способа оплаты.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="❌ Нет, отмена", callback_data=f"buy_{key}")
+            ]]),
+            parse_mode="HTML"
         )
         return
 
