@@ -4727,7 +4727,10 @@ async def support_category_handler(callback: CallbackQuery):
         "support_cat_other": ("👨‍💻 <b>КАТЕГОРИЯ: ДРУГОЙ ВОПРОС</b>", "Кратко опиши свой вопрос.")
     }
     title, prompt = categories.get(callback.data, categories["support_cat_other"])
-    SUPPORT_SESSIONS[callback.from_user.id] = title
+    SUPPORT_SESSIONS[callback.from_user.id] = {
+        "category": title,
+        "prompt_message_id": callback.message.message_id
+    }
     text = (
         "🆘 <b>ОБРАЩЕНИЕ В ПОДДЕРЖКУ KYLE VPN</b>\n"
         f"{title}\n"
@@ -4755,15 +4758,16 @@ async def support_cancel_handler(callback: CallbackQuery):
 
 @dp.message(lambda message: message.chat.type == "private" and message.from_user is not None and message.from_user.id in SUPPORT_SESSIONS)
 async def support_message_handler(message: Message):
-    category = SUPPORT_SESSIONS.get(message.from_user.id)
-    if not category or not ADMIN_ID:
+    session = SUPPORT_SESSIONS.get(message.from_user.id)
+    if not session or not ADMIN_ID:
         return
+    category = session.get("category") if isinstance(session, dict) else session
     user = message.from_user
     full_name = escape(user.full_name or "Без имени")
     username = f"@{escape(user.username)}" if user.username else "не указан"
     problem_text = message.text or message.caption or ""
     header = (
-        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\\n"
+        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\n"
         f"{category}\\n"
         "━━━━━━━━━━━━━\\n"
         f"👤 Клиент: {full_name}\\n"
@@ -4773,10 +4777,13 @@ async def support_message_handler(message: Message):
         f"📝 <b>ТЕКСТ ПРОБЛЕМЫ:</b>\\n{escape(problem_text) if problem_text else 'Сообщение во вложении'}"
     )
     try:
-        await bot.send_message(int(ADMIN_ID), header, parse_mode="HTML")
+        admin_chat_id = int(ADMIN_ID)
+        if admin_chat_id <= 0:
+            raise ValueError("ADMIN_ID должен быть личным Telegram ID администратора")
+        await bot.send_message(admin_chat_id, header, parse_mode="HTML")
         if not problem_text or message.photo or message.document or message.video or message.voice or message.audio:
             await bot.copy_message(
-                chat_id=int(ADMIN_ID),
+                chat_id=admin_chat_id,
                 from_chat_id=message.chat.id,
                 message_id=message.message_id
             )
@@ -4785,10 +4792,16 @@ async def support_message_handler(message: Message):
             await message.delete()
         except Exception as delete_exc:
             print(f"Support user-message cleanup failed: {str(delete_exc)[:200]}")
-        await bot.send_message(
-            message.chat.id,
-            "✅ Обращение отправлено администратору. Ожидай ответа."
-        )
+        try:
+            await bot.edit_message_text(
+                chat_id=message.chat.id,
+                message_id=session.get("prompt_message_id"),
+                text=main_menu_text(),
+                reply_markup=main_menu(),
+                parse_mode="HTML"
+            )
+        except Exception as menu_exc:
+            print(f"Support menu restore failed: {str(menu_exc)[:200]}")
     except Exception as exc:
         print(f"Support forwarding failed: {str(exc)[:300]}")
         await message.answer("⚠️ Не удалось отправить обращение. Попробуй позже или напиши напрямую @denisabi.")
