@@ -1338,7 +1338,9 @@ async def admin_orders(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "promo_info")
 async def promo_info(callback: CallbackQuery):
-    await callback.message.answer(
+    # Keep navigation in the same Telegram message: edit the current menu
+    # instead of sending a new message that would duplicate the menu on Back.
+    await callback.message.edit_text(
         "🎟 <b>ПРАЗДНИЧНЫЕ ПРОМОКОДЫ KYLE VPN</b>\n"
         " ━━━━━━━━━━━━━ \n"
         "<b>ПРОМОКОДЫ СКОРО ПОЯВЯТСЯ💜</b>\n"
@@ -1354,7 +1356,7 @@ async def promo_info(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "promo_help")
 async def promo_help(callback: CallbackQuery):
-    await callback.message.answer(
+    await callback.message.edit_text(
         "🎁 <b>АКТИВАЦИЯ ПРАЗДНИЧНОГО ПРОМОКОДА</b>\n"
         " ━━━━━━━━━━━━━ \n"
         "Введи команду и свой код одним сообщением:\n"
