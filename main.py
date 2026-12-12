@@ -4753,7 +4753,7 @@ async def support_cancel_handler(callback: CallbackQuery):
     await callback.answer()
 
 
-@dp.message(F.chat.type == "private")
+@dp.message(lambda message: message.chat.type == "private" and message.from_user is not None and message.from_user.id in SUPPORT_SESSIONS)
 async def support_message_handler(message: Message):
     category = SUPPORT_SESSIONS.get(message.from_user.id)
     if not category or not ADMIN_ID:
