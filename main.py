@@ -4761,22 +4761,34 @@ async def support_message_handler(message: Message):
     user = message.from_user
     full_name = escape(user.full_name or "Без имени")
     username = f"@{escape(user.username)}" if user.username else "не указан"
+    problem_text = message.text or message.caption or ""
     header = (
-        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\n"
-        f"{category}\n"
-        "━━━━━━━━━━━━━\n"
-        f"👤 Клиент: {full_name}\n"
-        f"🔗 Username: {username}\n"
-        f"🆔 ID: <code>{user.id}</code>"
+        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\\n"
+        f"{category}\\n"
+        "━━━━━━━━━━━━━\\n"
+        f"👤 Клиент: {full_name}\\n"
+        f"🔗 Username: {username}\\n"
+        f"🆔 ID: <code>{user.id}</code>\\n"
+        "━━━━━━━━━━━━━\\n"
+        f"📝 <b>ТЕКСТ ПРОБЛЕМЫ:</b>\\n{escape(problem_text) if problem_text else 'Сообщение во вложении'}"
     )
     try:
         await bot.send_message(int(ADMIN_ID), header, parse_mode="HTML")
-        await bot.copy_message(
-            chat_id=int(ADMIN_ID),
-            from_chat_id=message.chat.id,
-            message_id=message.message_id
+        if not problem_text or message.photo or message.document or message.video or message.voice or message.audio:
+            await bot.copy_message(
+                chat_id=int(ADMIN_ID),
+                from_chat_id=message.chat.id,
+                message_id=message.message_id
+            )
+        SUPPORT_SESSIONS.pop(user.id, None)
+        try:
+            await message.delete()
+        except Exception as delete_exc:
+            print(f"Support user-message cleanup failed: {str(delete_exc)[:200]}")
+        await bot.send_message(
+            message.chat.id,
+            "✅ Обращение отправлено администратору. Ожидай ответа."
         )
-        await message.answer("✅ Обращение отправлено администратору. Ожидай ответа.")
     except Exception as exc:
         print(f"Support forwarding failed: {str(exc)[:300]}")
         await message.answer("⚠️ Не удалось отправить обращение. Попробуй позже или напиши напрямую @denisabi.")
