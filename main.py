@@ -1219,7 +1219,12 @@ def apply_winter_theme_to_method(method):
         value = getattr(method, field, None)
         if not isinstance(value, str) or not value.strip():
             continue
-        if "KYLE VPN · НОВОГОДНИЙ СЕЗОН" in value:
+        if (
+            "KYLE VPN · НОВОГОДНИЙ СЕЗОН" in value
+            or "НОВОГОД" in value.upper()
+            or "ЗИМН" in value.upper()
+            or "WINTER EDITION" in value.upper()
+        ):
             continue
         if len(value) + len(prefix) + len(suffix) <= limit:
             try:
@@ -1229,7 +1234,7 @@ def apply_winter_theme_to_method(method):
 
     # Telegram has no custom button colors; a subtle champagne marker gives
     # every inline and reply keyboard the same seasonal visual language.
-    markup = getattr(method, "reply_markup", None)
+    markup = None if method_name == "SendInvoice" else getattr(method, "reply_markup", None)
     if markup is not None:
         for rows_name in ("inline_keyboard", "keyboard"):
             rows = getattr(markup, rows_name, None) or []
