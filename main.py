@@ -4811,7 +4811,7 @@ async def connection(callback: CallbackQuery):
                 signed_url = build_app_import_url(callback.from_user.id, app_key)
                 keyboard_rows.append([InlineKeyboardButton(text=app_title, url=signed_url)])
         elif active and vpn_link:
-            text += "\\n\\n⚠️ Кнопки автоматического импорта временно недоступны. Скопируй ключ выше и добавь его в приложение."
+            text += "\n\n⚠️ Кнопки автоматического импорта временно недоступны. Скопируй ключ выше и добавь его в приложение."
         keyboard_rows.append([
             InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
             InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
