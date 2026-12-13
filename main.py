@@ -3765,31 +3765,11 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         if order["status"] != "payment_reported":
             await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
             return
-        if order["order_type"] != "gift":
-            # Досрочное продление было явно разрешено самим клиентом.
-            # При подтверждении администратором учитываем это разрешение,
-            # привязанное к текущей дате окончания его подписки.
-            target_user = await get_user(order["tg_id"])
-            force_authorized = bool(
-                target_user
-                and await has_renewal_authorization(
-                    order["tg_id"], target_user["subscription_until"]
-                )
-            )
-            renewal_block = (
-                None if force_authorized
-                else await get_subscription_renewal_block_reason(order["tg_id"])
-            )
-            if renewal_block:
-                await callback.answer(
-                    "У пользователя активна подписка. Досрочное продление не подтверждено.",
-                    show_alert=True
-                )
-                await callback.message.answer(
-                    f"⚠️ Заявка #{order_id}: продление сейчас недоступно.\n{renewal_block}",
-                    parse_mode="HTML"
-                )
-                return
+        # Повторно не проверяем окно продления на этапе подтверждения оплаты.
+        # Заказ уже был создан через regular_buy, где клиент прошёл проверку
+        # активной подписки и, при необходимости, явно разрешил досрочное продление.
+        # Возврат клиента в главное меню может очистить временное разрешение,
+        # но не должен отменять уже созданную и оплаченную заявку.
         cursor = await db.execute(
             "UPDATE manual_orders SET status = 'processing' WHERE id = ? AND status = 'payment_reported'",
             (order_id,)
