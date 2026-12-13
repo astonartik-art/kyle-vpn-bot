@@ -6550,10 +6550,10 @@ async def app_import_redirect(request):
         raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
 
     if app_key == "incy":
-        # Keep VLESS URI delimiters intact; encode only characters that can
-        # break the outer deep link (notably the profile-name fragment marker).
-        import_payload = quote(vpn_link, safe=":/?&=@+")
-        target_url = f"incy://add/{import_payload}"
+        # INCY import/ accepts Base64 data and auto-detects a VLESS share link.
+        # This avoids nested URL parsing issues with ?, &, # and other delimiters.
+        import_payload = base64.b64encode(vpn_link.encode("utf-8")).decode("ascii")
+        target_url = f"incy://import/{import_payload}"
         app_name = "INCY"
         open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🔗 Открыть INCY</a>'
         auto_open_script = ""
