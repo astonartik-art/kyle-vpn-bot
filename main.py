@@ -5596,8 +5596,10 @@ async def admin_monitor(callback: CallbackQuery):
         else:
             server_lines.append("💾 Диск: нет данных")
         server_lines.append(f"⏱ Uptime: <b>{status_value(status.get('uptime'))}</b>")
+        xray_state = str(xray.get("state") or "").strip().lower()
+        xray_running = xray_state in ("running", "run", "started", "true", "1")
         server_lines.append(
-            f"🛡 Xray: <b>{'🟢 Работает' if xray.get('state') else '⚪ Нет подтверждения статуса'}</b>"
+            f"🛡 Xray: <b>{'🟢 Работает' if xray_running else ('🔴 Остановлен' if xray_state in ('stop', 'stopped', 'false', '0') else '⚪ Нет подтверждения статуса')}</b>"
         )
         if xray.get("version"):
             server_lines.append(f"🔖 Версия Xray: <code>{escape(str(xray['version'])[:50])}</code>")
