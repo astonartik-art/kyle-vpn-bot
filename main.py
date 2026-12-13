@@ -5591,6 +5591,9 @@ def admin_user_keyboard(tg_id, enabled=None):
         text="🗑 Аннулировать подписку", callback_data=f"admin_revoke_confirm_{tg_id}"
     )])
     rows.append([InlineKeyboardButton(
+        text="🆕 Сбросить пользователя", callback_data=f"admin_reset_confirm_{tg_id}"
+    )])
+    rows.append([InlineKeyboardButton(
         text="🔄 Обновить карточку", callback_data=f"admin_user_{tg_id}"
     )])
     return navigation_menu(
@@ -5920,6 +5923,184 @@ async def revoke_subscription_for_admin(tg_id):
         await db.execute("DELETE FROM subscription_reminders WHERE tg_id = ?", (tg_id,))
         await db.commit()
     return bool(client)
+
+
+async def reset_user_to_newbie(tg_id, admin_id):
+    """Reset non-financial progress while preserving immutable payment/order audit."""
+    # Disable and expire the 3X-UI client first. If this fails, do not reset local state.
+    client_found = await revoke_subscription_for_admin(tg_id)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS user_reset_audit (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tg_id INTEGER NOT NULL,
+                reset_by INTEGER NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        await db.execute("BEGIN IMMEDIATE")
+
+        cursor = await db.execute("SELECT * FROM users WHERE tg_id = ?", (tg_id,))
+        user_row = await cursor.fetchone()
+        if not user_row:
+            await db.rollback()
+            raise ValueError("Пользователь не найден в базе бота.")
+
+        snapshot = {"users": dict(user_row), "tables": {}}
+        progress_tables = {
+            "bonus_transactions": "tg_id",
+            "promo_redemptions": "tg_id",
+            "wheel_spins": "tg_id",
+            "daily_bonus_claims": "tg_id",
+            "subscription_reminders": "tg_id",
+            "renewal_authorizations": "tg_id",
+        }
+        for table, key_column in progress_tables.items():
+            cursor = await db.execute(
+                f"SELECT * FROM {table} WHERE {key_column} = ?", (tg_id,)
+            )
+            snapshot["tables"][table] = [dict(row) for row in await cursor.fetchall()]
+
+        await db.execute(
+            "INSERT INTO user_reset_audit (tg_id, reset_by, snapshot_json) VALUES (?, ?, ?)",
+            (tg_id, admin_id, json.dumps(snapshot, ensure_ascii=False, default=str))
+        )
+
+        # Restore promo-code availability for this user's archived redemptions.
+        await db.execute("""
+            UPDATE promo_codes
+            SET uses_count = MAX(0, uses_count - (
+                SELECT COUNT(*) FROM promo_redemptions pr
+                WHERE pr.code = promo_codes.code AND pr.tg_id = ?
+                  AND pr.revoked_at IS NULL
+            ))
+            WHERE code IN (SELECT code FROM promo_redemptions WHERE tg_id = ?)
+        """, (tg_id, tg_id))
+
+        for table, key_column in progress_tables.items():
+            await db.execute(f"DELETE FROM {table} WHERE {key_column} = ?", (tg_id,))
+
+        await db.execute("""
+            UPDATE users
+            SET created_at = CURRENT_TIMESTAMP,
+                trial_used = 0,
+                subscription_until = NULL,
+                balance = 0,
+                referred_by = NULL,
+                vpn_disabled = 0
+            WHERE tg_id = ?
+        """, (tg_id,))
+        await db.commit()
+
+    return client_found
+
+
+@dp.message(Command("resetuser"))
+async def reset_user_command(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: /resetuser TELEGRAM_ID\nПример: /resetuser 123456789",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+    try:
+        tg_id = int(parts[1])
+        if tg_id <= 0 or not await get_user(tg_id):
+            raise ValueError
+    except ValueError:
+        await message.answer("Укажи корректный ID существующего пользователя.")
+        return
+
+    rows = [[
+        InlineKeyboardButton(text="🆕 Да, сбросить полностью", callback_data=f"admin_reset_apply_{tg_id}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await message.answer(
+        "⚠️ <b>СБРОС ПОЛЬЗОВАТЕЛЯ ДО НОВИЧКА</b>\n\n"
+        f"Telegram ID: <code>{tg_id}</code>\n\n"
+        "Будут сброшены подписка и пробник, бонусный баланс и история бонусов, "
+        "промокоды пользователя, ежедневные бонусы, колесо удачи и реферальная привязка.\n\n"
+        "Оплаты, подтверждённые заказы и подарочные операции останутся в финансовом архиве. "
+        "Перед сбросом текущие данные сохранятся в закрытом журнале аудита.\n\n"
+        "<b>Действие необратимо из интерфейса.</b> Подтверди сброс.",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("admin_reset_confirm_"))
+async def admin_reset_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    rows = [[
+        InlineKeyboardButton(text="🆕 Да, сбросить полностью", callback_data=f"admin_reset_apply_{tg_id}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        "⚠️ <b>СБРОС ДО НОВИЧКА</b>\n\n"
+        f"Пользователь <code>{tg_id}</code>.\n"
+        "Подписка будет отключена в 3X-UI, пробник и бонусный прогресс обнулятся. "
+        "Финансовые платежи и заказы сохранятся. Снимок прежнего состояния попадёт в журнал аудита.\n\n"
+        "Подтвердить?",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_reset_apply_"))
+async def admin_reset_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+        client_found = await reset_user_to_newbie(tg_id, callback.from_user.id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    except Exception as exc:
+        print(f"Admin user reset failed for {callback.data}: {str(exc)[:250]}")
+        await callback.message.answer(
+            "⚠️ Сброс не выполнен. Проверь доступность 3X-UI и повтори попытку. "
+            f"Подробности: <code>{escape(str(exc)[:180])}</code>",
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+
+    await callback.answer("Пользователь сброшен до новичка.")
+    await callback.message.answer(
+        "🆕 <b>ПОЛЬЗОВАТЕЛЬ СБРОШЕН ДО НОВИЧКА</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён и срок обнулён' if client_found else 'не найден'}\n"
+        "Пробник: доступен заново\n"
+        "Бонусный баланс: 0 ₽\n"
+        "Пользовательская статистика: сброшена\n"
+        "Финансовые записи: сохранены в истории\n"
+        "Архив прежнего состояния: сохранён.",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
+        ),
+        parse_mode="HTML"
+    )
 
 
 @dp.callback_query(F.data.startswith("admin_revoke_confirm_"))
