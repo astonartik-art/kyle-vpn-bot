@@ -3851,6 +3851,9 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             f"Покупатель: <code>{order['tg_id']}</code>\n"
             f"Тариф: <b>{escape(tariff['name'])}</b>\n"
             "Готовая ссылка отправлена покупателю.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+            ]),
             parse_mode="HTML"
         )
         await callback.answer("Подарок создан и отправлен покупателю.")
