@@ -5,6 +5,7 @@ import sqlite3
 import secrets
 import aiosqlite
 import aiohttp
+import asyncssh
 from aiohttp import web
 import json
 import base64
@@ -5682,12 +5683,103 @@ async def admin_monitor(callback: CallbackQuery):
         "\n".join(lines),
         reply_markup=navigation_menu(
             back_callback="admin_home", back_text="⬅️ В админ-панель",
-            extra_rows=[[
-                InlineKeyboardButton(text="🔄 Обновить мониторинг", callback_data="admin_monitor")
-            ]]
+            extra_rows=[
+                [InlineKeyboardButton(text="🔄 Обновить мониторинг", callback_data="admin_monitor")],
+                [InlineKeyboardButton(text="🧹 Очистить RAM", callback_data="admin_ram_confirm")]
+            ]
         ),
         parse_mode="HTML"
     )
+
+
+@dp.callback_query(F.data == "admin_ram_confirm")
+async def admin_ram_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Да, очистить RAM", callback_data="admin_ram_execute")],
+        [InlineKeyboardButton(text="↩️ Отмена", callback_data="admin_monitor")]
+    ])
+    await callback.message.edit_text(
+        "🧹 <b>Очистка RAM</b>\n\n"
+        "Будет очищен файловый кэш Linux. VPN и Xray перезапускаться не будут. "
+        "Кэш может снова заполниться автоматически — это нормальная работа Linux.\n\n"
+        "Продолжить?",
+        reply_markup=keyboard,
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "admin_ram_execute")
+async def admin_ram_execute(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    host = os.getenv("VPS_HOST", "").strip()
+    port_text = os.getenv("VPS_PORT", "22").strip()
+    username = os.getenv("VPS_USER", "").strip()
+    password = os.getenv("VPS_PASSWORD", "")
+    known_hosts_line = os.getenv("VPS_SSH_KNOWN_HOSTS", "").strip()
+
+    if not all((host, username, password, known_hosts_line)):
+        await callback.answer("Не настроены переменные SSH в Railway.", show_alert=True)
+        return
+
+    try:
+        port = int(port_text)
+        if not (1 <= port <= 65535):
+            raise ValueError("Invalid SSH port")
+    except ValueError:
+        await callback.answer("Некорректный VPS_PORT.", show_alert=True)
+        return
+
+    await callback.answer("Подключаюсь к серверу…")
+    await callback.message.edit_text(
+        "⏳ <b>Выполняю безопасную очистку RAM…</b>",
+        parse_mode="HTML"
+    )
+
+    try:
+        async with asyncssh.connect(
+            host,
+            port=port,
+            username=username,
+            password=password,
+            known_hosts=[known_hosts_line],
+            agent_path=None,
+            client_keys=[]
+        ) as conn:
+            result = await conn.run(
+                "sudo -n /usr/local/sbin/kyle-ram-maintenance",
+                check=True,
+                timeout=30
+            )
+
+        output = (result.stdout or "").strip()
+        if not output:
+            output = "Команда выполнена, но сервер не вернул показатели RAM."
+        await callback.message.edit_text(
+            "✅ <b>Очистка RAM выполнена</b>\n\n"
+            f"<pre>{escape(output[:3000])}</pre>\n"
+            "🛡 Xray не перезапускался.",
+            reply_markup=navigation_menu(
+                back_callback="admin_monitor", back_text="⬅️ К мониторингу"
+            ),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        await callback.message.edit_text(
+            "⚠️ <b>Не удалось выполнить очистку RAM.</b>\n"
+            f"<code>{escape(str(exc)[:500])}</code>",
+            reply_markup=navigation_menu(
+                back_callback="admin_monitor", back_text="⬅️ К мониторингу"
+            ),
+            parse_mode="HTML"
+        )
 
 
 def admin_user_keyboard(tg_id, enabled=None):
