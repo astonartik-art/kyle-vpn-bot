@@ -7,6 +7,7 @@ import aiosqlite
 import aiohttp
 from aiohttp import web
 import json
+import base64
 import uuid
 import hmac
 import hashlib
@@ -959,14 +960,20 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
             # Replace the Xray UUID so every previously copied VLESS key stops authenticating.
             client_uuid = str(uuid.uuid4())
 
-        update_payload = {
+        # Send the complete client record. Some 3X-UI builds replace the
+        # stored client object on update; a partial body can silently clear
+        # flow and break Reality connections after UUID rotation.
+        client_flow = existing_client.get("flow") or XUI_FLOW
+        update_payload = dict(existing_client)
+        update_payload.update({
+            "email": email,
+            "id": client_uuid,
+            "flow": client_flow,
             "expiryTime": expiry_ms,
             "enable": client_enabled,
             "tgId": tg_id,
             "limitIp": 3
-        }
-        if rotate_key:
-            update_payload["id"] = client_uuid
+        })
 
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
@@ -991,9 +998,10 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
                 raise RuntimeError("3X-UI не подтвердил замену UUID; новый ключ не выдан.")
     else:
         client_uuid = str(uuid.uuid4())
+        client_flow = XUI_FLOW
         await xui_request("POST", "clients/add", {
             "client": {
-                "email": email, "id": client_uuid, "flow": XUI_FLOW,
+                "email": email, "id": client_uuid, "flow": client_flow,
                 "expiryTime": expiry_ms, "totalGB": 0, "limitIp": 3,
                 "tgId": tg_id, "enable": client_enabled,
                 "comment": f"KYLE VPN Telegram {tg_id}"
@@ -1001,11 +1009,14 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
             "inboundIds": [int(XUI_INBOUND_ID)]
         })
 
-    query = urlencode({
+    query_params = {
         "type": network, "encryption": "none", "security": "reality",
         "pbk": public_key, "fp": fingerprint, "sni": sni,
-        "sid": short_id, "spx": spider_x, "flow": XUI_FLOW
-    })
+        "sid": short_id, "spx": spider_x
+    }
+    if client_flow:
+        query_params["flow"] = client_flow
+    query = urlencode(query_params)
     expiry_label = expiry.astimezone(timezone.utc).strftime("%d.%m.%Y")
     profile_name = f"🇩🇪 Germany | KYLE VPN | До {expiry_label}"
     return (
@@ -6451,6 +6462,54 @@ def build_app_import_url(tg_id, app_key):
     return f"{PUBLIC_BASE_URL}/connect/{app_key}/{int(tg_id)}/{expires}/{signature}"
 
 
+def build_happ_subscription_url(tg_id):
+    signature = hmac.new(
+        (TOKEN or "").encode(),
+        f"happ-subscription:{int(tg_id)}".encode(),
+        hashlib.sha256
+    ).hexdigest()
+    return f"{PUBLIC_BASE_URL}/sub/{int(tg_id)}/{signature}"
+
+
+async def happ_subscription(request):
+    try:
+        tg_id = int(request.match_info["tg_id"])
+    except (KeyError, TypeError, ValueError):
+        raise web.HTTPBadRequest()
+    signature = request.match_info.get("signature", "")
+    expected = hmac.new(
+        (TOKEN or "").encode(),
+        f"happ-subscription:{tg_id}".encode(),
+        hashlib.sha256
+    ).hexdigest()
+    if tg_id <= 0 or not hmac.compare_digest(signature, expected):
+        raise web.HTTPForbidden(text="Ссылка подписки недействительна.")
+
+    user = await get_user(tg_id)
+    if not user or not user["subscription_until"]:
+        raise web.HTTPForbidden(text="Активная подписка не найдена.")
+    try:
+        expiry = datetime.fromisoformat(user["subscription_until"])
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= datetime.now(timezone.utc):
+            raise web.HTTPForbidden(text="Подписка закончилась.")
+    except (TypeError, ValueError):
+        raise web.HTTPForbidden(text="Не удалось проверить срок подписки.")
+
+    vpn_link, error = await vpn_link_or_error(tg_id, expiry)
+    if not vpn_link:
+        raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
+
+    # Standard Happ subscriptions are Base64-encoded lists of share links.
+    body = base64.b64encode(vpn_link.encode("utf-8")).decode("ascii")
+    return web.Response(
+        text=body,
+        content_type="text/plain",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"}
+    )
+
+
 async def app_import_redirect(request):
     app_key = request.match_info.get("app", "")
     if app_key not in ("happ", "incy", "hitwave"):
@@ -6493,7 +6552,8 @@ async def app_import_redirect(request):
         open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🔗 Открыть INCY</a>'
         auto_open_script = ""
     elif app_key == "happ":
-        import_payload = quote(vpn_link, safe=":/?&=@+")
+        subscription_url = build_happ_subscription_url(tg_id)
+        import_payload = quote(subscription_url, safe=":/?&=@")
         target_url = f"happ://add/{import_payload}"
         app_name = "HAPP"
         open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🚀 Открыть HAPP</a>'
@@ -6534,6 +6594,7 @@ small{{color:#aaa}}
 async def start_miniapp_api():
     app = web.Application(client_max_size=16 * 1024)
     app.router.add_get("/connect/{app}/{tg_id}/{expires}/{signature}", app_import_redirect)
+    app.router.add_get("/sub/{tg_id}/{signature}", happ_subscription)
     app.router.add_get("/miniapp/overview", miniapp_api_overview)
     app.router.add_get("/miniapp/history", miniapp_api_history)
     app.router.add_post("/miniapp/wheel/spin", miniapp_api_wheel_spin)
