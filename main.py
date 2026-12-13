@@ -1226,8 +1226,7 @@ async def start(message: Message):
                     [
                         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
                         InlineKeyboardButton(text="🌐 Подключение", callback_data="connection_gift_locked")
-                    ],
-                    [InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")]
+                    ]
                 ]),
                 parse_mode="HTML"
             )
