@@ -3766,10 +3766,23 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             await callback.answer("Заявка уже обработана или ещё не отправлена на проверку.", show_alert=True)
             return
         if order["order_type"] != "gift":
-            renewal_block = await get_subscription_renewal_block_reason(order["tg_id"])
+            # Досрочное продление было явно разрешено самим клиентом.
+            # При подтверждении администратором учитываем это разрешение,
+            # привязанное к текущей дате окончания его подписки.
+            target_user = await get_user(order["tg_id"])
+            force_authorized = bool(
+                target_user
+                and await has_renewal_authorization(
+                    order["tg_id"], target_user["subscription_until"]
+                )
+            )
+            renewal_block = (
+                None if force_authorized
+                else await get_subscription_renewal_block_reason(order["tg_id"])
+            )
             if renewal_block:
                 await callback.answer(
-                    "У пользователя активна подписка. Продление пока недоступно.",
+                    "У пользователя активна подписка. Досрочное продление не подтверждено.",
                     show_alert=True
                 )
                 await callback.message.answer(
@@ -3885,6 +3898,11 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             await db.execute(
                 "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
                 (end.isoformat(), order["tg_id"])
+            )
+            # Разрешение на досрочное продление одноразовое: после выдачи срока удаляем его.
+            await db.execute(
+                "DELETE FROM renewal_authorizations WHERE tg_id = ?",
+                (order["tg_id"],)
             )
             await db.commit()
     except Exception as exc:
