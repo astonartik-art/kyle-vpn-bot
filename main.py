@@ -76,15 +76,10 @@ def persistent_bottom_keyboard():
 
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
-    if back_callback == "home" and not rows:
-        rows.append([
-            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-        ])
-    else:
-        rows.append([
-            InlineKeyboardButton(text=back_text, callback_data=back_callback),
-            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-        ])
+    rows.append([
+        InlineKeyboardButton(text=back_text, callback_data=back_callback),
+        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+    ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -4779,7 +4774,9 @@ async def connection(callback: CallbackQuery):
 
         await callback.message.edit_text(
             text,
-            reply_markup=navigation_menu(),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+            ]),
             parse_mode="HTML"
         )
     except Exception as exc:
