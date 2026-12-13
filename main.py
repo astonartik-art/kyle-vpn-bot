@@ -6457,14 +6457,21 @@ async def app_import_redirect(request):
     if app_key == "incy":
         target_url = f"incy://add/{quote(vpn_link, safe='')}"
         app_name = "INCY"
+        open_action = f'<a href="{escape(target_url, quote=True)}">Открыть INCY</a>'
+        auto_open_script = f'setTimeout(()=>{{ window.location.href = "{escape(target_url, quote=True)}"; }}, 350);'
     elif app_key == "happ":
-        target_url = vpn_link
+        target_url = f"happ://add/{quote(vpn_link, safe='')}"
         app_name = "HAPP"
+        open_action = f'<a href="{escape(target_url, quote=True)}">Открыть HAPP</a>'
+        auto_open_script = f'setTimeout(()=>{{ window.location.href = "{escape(target_url, quote=True)}"; }}, 350);'
     else:
-        target_url = vpn_link
+        # HitWave scheme is not verified: never send a generic vless:// URL,
+        # because iOS/Android may route it to another registered VPN client.
+        target_url = ""
         app_name = "HITWAVE"
+        open_action = '<p><b>Автооткрытие HitWave пока не подтверждено.</b><br>Скопируй ключ ниже и импортируй его в HitWave.</p>'
+        auto_open_script = ""
 
-    safe_target = escape(target_url, quote=True)
     safe_key = escape(vpn_link)
     safe_name = escape(app_name)
     page = f"""<!doctype html>
@@ -6479,12 +6486,12 @@ small{{color:#aaa}}
 </style></head><body><main>
 <h2>🚀 KYLE VPN · {safe_name}</h2>
 <p>Пробуем открыть приложение и передать твой персональный ключ…</p>
-<a href="{safe_target}">Открыть {safe_name}</a>
-<p><small>Если приложение не открылось автоматически, нажми кнопку выше. Если импорт не сработал — скопируй ключ вручную.</small></p>
+{open_action}
+<p><small>Если импорт не сработал — скопируй ключ вручную.</small></p>
 <pre id="key">{safe_key}</pre>
 <button onclick="navigator.clipboard.writeText(document.getElementById('key').innerText).then(()=>this.innerText='Скопировано ✓')">Скопировать ключ</button>
 </main><script>
-setTimeout(()=>{{ window.location.href = "{safe_target}"; }}, 350);
+{auto_open_script}
 </script></body></html>"""
     return web.Response(text=page, content_type="text/html")
 
