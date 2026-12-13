@@ -76,10 +76,15 @@ def persistent_bottom_keyboard():
 
 def navigation_menu(back_callback="home", back_text="⬅️ Назад", extra_rows=None):
     rows = list(extra_rows or [])
-    rows.append([
-        InlineKeyboardButton(text=back_text, callback_data=back_callback),
-        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-    ])
+    if back_callback == "home" and not rows:
+        rows.append([
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ])
+    else:
+        rows.append([
+            InlineKeyboardButton(text=back_text, callback_data=back_callback),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -1062,8 +1067,8 @@ async def remember_bot_message(chat_id, message_id):
         print(f"Could not remember bot message {message_id}: {str(exc)[:160]}")
 
 
-async def cleanup_previous_bot_messages(chat_id):
-    """Delete tracked bot messages and retain IDs when Telegram deletion fails."""
+async def cleanup_previous_bot_messages(chat_id, exclude_message_id=None):
+    """Delete tracked bot messages, optionally keeping the screen being navigated."""
     async with aiosqlite.connect(DB_NAME) as db:
         cursor = await db.execute(
             "SELECT message_id FROM bot_messages_to_cleanup WHERE chat_id = ? ORDER BY message_id",
@@ -1073,6 +1078,8 @@ async def cleanup_previous_bot_messages(chat_id):
 
     deleted = 0
     for (message_id,) in rows:
+        if exclude_message_id is not None and int(message_id) == int(exclude_message_id):
+            continue
         try:
             await bot.delete_message(chat_id=int(chat_id), message_id=int(message_id))
             deleted += 1
@@ -1264,8 +1271,12 @@ async def information_menu(callback: CallbackQuery):
 @dp.callback_query(F.data == "home")
 async def home(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
-    # Edited messages return bool from Telegram; explicitly remember their ID
-    # so the next press of the bottom Start button can remove this menu too.
+    # Удаляем предыдущие сообщения бота в чате, оставляя текущий экран,
+    # который сейчас будет заменён главным меню.
+    await cleanup_previous_bot_messages(
+        callback.message.chat.id,
+        exclude_message_id=callback.message.message_id
+    )
     await remember_bot_message(
         callback.message.chat.id,
         callback.message.message_id
