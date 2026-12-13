@@ -2378,7 +2378,7 @@ async def trial(callback: CallbackQuery):
 
     if user["trial_used"]:
         await callback.answer(
-            "Пробный период уже использован.",
+            "Пробный период уже активирован. Перейдите во вкладку «Подключение» в главном меню 💜",
             show_alert=True
         )
         return
