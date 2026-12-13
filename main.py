@@ -902,7 +902,7 @@ def _as_dict(value):
     return {}
 
 
-async def ensure_vpn_client(tg_id, expiry):
+async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
     inbound_result = await xui_request(
         "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
     )
@@ -955,10 +955,40 @@ async def ensure_vpn_client(tg_id, expiry):
         except (ValueError, TypeError, AttributeError):
             raise RuntimeError("В 3X-UI у существующего клиента некорректный UUID")
 
+        if rotate_key:
+            # Replace the Xray UUID so every previously copied VLESS key stops authenticating.
+            client_uuid = str(uuid.uuid4())
+
+        update_payload = {
+            "expiryTime": expiry_ms,
+            "enable": client_enabled,
+            "tgId": tg_id,
+            "limitIp": 3
+        }
+        if rotate_key:
+            update_payload["id"] = client_uuid
+
         await xui_request(
             "POST", f"clients/update/{quote(email, safe='')}",
-            {"expiryTime": expiry_ms, "enable": client_enabled, "tgId": tg_id, "limitIp": 3}
+            update_payload
         )
+
+        if rotate_key:
+            # Confirm the panel actually stored the new UUID before issuing it to the user.
+            verified_result = await xui_request(
+                "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+            )
+            verified_inbound = verified_result.get("obj") or {}
+            if isinstance(verified_inbound, list):
+                verified_inbound = verified_inbound[0] if verified_inbound else {}
+            verified_clients = _as_dict(verified_inbound.get("settings")).get("clients") or []
+            verified_client = next(
+                (item for item in verified_clients
+                 if isinstance(item, dict) and item.get("email") == email),
+                None
+            )
+            if not verified_client or str(verified_client.get("id")) != client_uuid:
+                raise RuntimeError("3X-UI не подтвердил замену UUID; новый ключ не выдан.")
     else:
         client_uuid = str(uuid.uuid4())
         await xui_request("POST", "clients/add", {
@@ -984,9 +1014,9 @@ async def ensure_vpn_client(tg_id, expiry):
     )
 
 
-async def vpn_link_or_error(tg_id, expiry):
+async def vpn_link_or_error(tg_id, expiry, rotate_key=False):
     try:
-        return await ensure_vpn_client(tg_id, expiry), None
+        return await ensure_vpn_client(tg_id, expiry, rotate_key=rotate_key), None
     except Exception as exc:
         print(f"VPN provisioning failed for {tg_id}: {str(exc)[:300]}")
         return None, "Не удалось создать VPN-подключение. Напиши в поддержку."
@@ -1913,7 +1943,7 @@ async def redeem_promo(message: Message):
             )
             await db.commit()
 
-        link, error = await vpn_link_or_error(message.from_user.id, new_end)
+        link, error = await vpn_link_or_error(message.from_user.id, new_end, rotate_key=True)
         result = (
             "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
             if link else f"\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
@@ -2983,7 +3013,7 @@ async def gift_redeem(callback: CallbackQuery):
             except ValueError:
                 pass
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end, rotate_key=True)
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute("BEGIN IMMEDIATE")
             cursor = await db.execute(
@@ -3517,7 +3547,7 @@ async def bonus_confirm(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end, rotate_key=True)
 
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -3872,7 +3902,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(order["tg_id"], end)
+        vpn_link = await ensure_vpn_client(order["tg_id"], end, rotate_key=True)
 
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -4166,7 +4196,7 @@ async def successful_payment(message: Message):
             print(f"Cashback notification failed for {message.from_user.id}: {str(exc)[:200]}")
 
     try:
-        vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
+        vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end, rotate_key=True)
     except Exception as exc:
         print(f"VPN link generation failed after payment for {message.from_user.id}: {str(exc)[:200]}")
         vpn_link, vpn_error = None, "Подписка активирована, но ссылку подключения не удалось получить. Открой профиль или обратись в поддержку."
@@ -5035,7 +5065,7 @@ async def grant_subscription(message: Message):
         return
 
     end = await activate_subscription(target_id, days)
-    vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
+    vpn_link, vpn_error = await vpn_link_or_error(target_id, end, rotate_key=True)
     vpn_details = (
         "\n\nКнопка подключения отправлена пользователю."
         if vpn_link else f"\n⚠️ {vpn_error}"
@@ -5965,7 +5995,7 @@ async def admin_extend_apply(callback: CallbackQuery):
         await callback.answer("Пользователь не найден.", show_alert=True)
         return
     end = await activate_subscription(tg_id, 30)
-    link, error = await vpn_link_or_error(tg_id, end)
+    link, error = await vpn_link_or_error(tg_id, end, rotate_key=True)
     await callback.answer("Подписка продлена.")
     await callback.message.answer(
         "✅ Подписка продлена на 30 дней.\n"
