@@ -6485,15 +6485,19 @@ async def app_import_redirect(request):
         raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
 
     if app_key == "incy":
-        target_url = f"incy://add/{quote(vpn_link, safe='')}"
+        # Keep VLESS URI delimiters intact; encode only characters that can
+        # break the outer deep link (notably the profile-name fragment marker).
+        import_payload = quote(vpn_link, safe=":/?&=@+")
+        target_url = f"incy://add/{import_payload}"
         app_name = "INCY"
-        open_action = f'<a href="{escape(target_url, quote=True)}">Открыть INCY</a>'
-        auto_open_script = f'setTimeout(()=>{{ window.location.href = "{escape(target_url, quote=True)}"; }}, 350);'
+        open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🔗 Открыть INCY</a>'
+        auto_open_script = ""
     elif app_key == "happ":
-        target_url = f"happ://add/{quote(vpn_link, safe='')}"
+        import_payload = quote(vpn_link, safe=":/?&=@+")
+        target_url = f"happ://add/{import_payload}"
         app_name = "HAPP"
-        open_action = f'<a href="{escape(target_url, quote=True)}">Открыть HAPP</a>'
-        auto_open_script = f'setTimeout(()=>{{ window.location.href = "{escape(target_url, quote=True)}"; }}, 350);'
+        open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🚀 Открыть HAPP</a>'
+        auto_open_script = ""
     else:
         # HitWave scheme is not verified: never send a generic vless:// URL,
         # because iOS/Android may route it to another registered VPN client.
@@ -6511,11 +6515,12 @@ async def app_import_redirect(request):
 body{{margin:0;background:#111;color:#f5f5f5;font:16px Arial,sans-serif;display:grid;place-items:center;min-height:100vh}}
 main{{width:min(440px,calc(100% - 40px));background:#202020;border:1px solid #444;border-radius:18px;padding:24px;box-sizing:border-box}}
 button,a{{display:block;width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:14px;margin-top:12px;background:#eee;color:#111;text-align:center;text-decoration:none;font-weight:bold;font-size:16px}}
+.open-app{{background:#39d98a;color:#111;font-size:18px;padding:17px}}
 pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#111;padding:12px;border-radius:10px;font-size:12px}}
 small{{color:#aaa}}
 </style></head><body><main>
 <h2>🚀 KYLE VPN · {safe_name}</h2>
-<p>Пробуем открыть приложение и передать твой персональный ключ…</p>
+<p>Нажми кнопку ниже — приложение откроется и получит твой персональный ключ.</p>
 {open_action}
 <p><small>Если импорт не сработал — скопируй ключ вручную.</small></p>
 <pre id="key">{safe_key}</pre>
