@@ -4173,17 +4173,29 @@ async def successful_payment(message: Message):
         if payment_info.currency == "RUB"
         else f"{payment_info.total_amount} ⭐"
     )
-    await message.answer(
+    confirmation_text = (
         " <b>ПОКУПКА ПРОШЛА УСПЕШНО!</b>\n"
         "Спасибо, что выбираешь KYLE VPN. С наступающими праздниками! ✨\n\n"
         f"Тариф: <b>{tariff['name']}</b>\n"
         f"Оплачено: <b>{paid_label}</b>\n"
         f"Подписка действует до: <b>{format_date(new_end.isoformat())}</b>"
-        + vpn_details,
-        reply_markup=main_menu_with_happ(vpn_link) if vpn_link else main_menu(),
-        parse_mode="HTML",
-        message_effect_id="5046509860389126442"
+        + vpn_details
     )
+    confirmation_markup = main_menu_with_happ(vpn_link) if vpn_link else main_menu()
+    try:
+        await message.answer(
+            confirmation_text,
+            reply_markup=confirmation_markup,
+            parse_mode="HTML",
+            message_effect_id="5046509860389126442"
+        )
+    except Exception as exc:
+        print(f"Payment confirmation with message effect failed for {message.from_user.id}: {str(exc)[:200]}")
+        await message.answer(
+            confirmation_text,
+            reply_markup=confirmation_markup,
+            parse_mode="HTML"
+        )
 
 
 
