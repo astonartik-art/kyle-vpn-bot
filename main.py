@@ -1299,10 +1299,8 @@ async def home(callback: CallbackQuery):
 @dp.callback_query(F.data == "home_delete_notice")
 async def home_delete_notice(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
-    # Удаляем только уведомление о подарке, не затрагивая остальные сообщения.
+    # Удаляем только уведомление о подарке; существующее главное меню остаётся на месте.
     await callback.message.delete()
-    welcome = await send_main_menu(callback.message.chat.id, main_menu_text())
-    await remember_bot_message(callback.message.chat.id, welcome.message_id)
     await callback.answer()
 
 
