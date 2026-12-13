@@ -91,22 +91,22 @@ def main_menu():
     # Premium compact layout; Telegram controls the actual button styling.
     rows = [
         [
-            InlineKeyboardButton(text="✦ Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="🎄 Тарифы", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
-            InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
+            InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="❄️ Подключение", callback_data="connection")
         ],
         [
             InlineKeyboardButton(text="▶️ Start", callback_data="start_button"),
-            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
+            InlineKeyboardButton(text="💬 Поддержка", callback_data="help")
         ],
     ]
     if WEBAPP_URL:
         rows.insert(0, [
             InlineKeyboardButton(
-                text="✧ Открыть KYLE VPN",
+                text="✨ Открыть KYLE VPN",
                 web_app=WebAppInfo(url=WEBAPP_URL)
             )
         ])
@@ -127,13 +127,14 @@ async def send_main_menu(chat_id, text):
 
 def main_menu_text():
     lines = [
+        "🎄 <b>НОВОГОДНЕЕ НАСТРОЕНИЕ KYLE VPN</b>",
         "<b>ＫＹＬＥ  ＶＰＮ</b>",
-        "<b>PREMIUM VPN SERVICE</b>",
+        "<b>PREMIUM VPN SERVICE · WINTER EDITION</b>",
         "",
-        "╭───────────────",
-        "│ <b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
-        "│ Быстро. Надёжно. Без лишних границ.",
-        "╰───────────────",
+        "✧ ━━━━━━━ ❄️ ━━━━━━━ ✧",
+        "<b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
+        "Встречай новый год на своей волне.",
+        "✧ ━━━━━━━ 🎄 ━━━━━━━ ✧",
         "",
         "<b>✦ ПРЕИМУЩЕСТВА KYLE VPN</b>",
         "│ 🎁  24 часа пробного доступа",
@@ -146,9 +147,10 @@ def main_menu_text():
         "│ 📶  Стабильное соединение",
         "│ 💎  Премиальное качество",
         "",
-        "━━━━━━━━━━━━━━━━",
+        "✧ ━━━━━━━━━━━━━ ✧",
         "<b>ВЫБИРАЙ СВОЙ РАЗДЕЛ</b>",
-        "Нажми на нужную кнопку ниже  <b>↓</b>"
+        "Пусть новый год начнётся с комфортного подключения.",
+        "Нажми на нужную кнопку ниже  <b>↓</b>  ❄️"
     ]
     return chr(10).join(lines)
 
@@ -2199,9 +2201,9 @@ async def shop(event):
         return
 
     text = (
-        " <b>ТАРИФЫ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
-        "Выбери подходящий срок подписки и оставайся на связи.\n\n"
+        " 🎄 <b>ЗИМНИЕ ТАРИФЫ KYLE VPN</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
+        "Выбери подходящий срок подписки и оставайся на связи в новом году.\n\n"
         "📱 До 3 одновременных подключений на одной подписке.\n"
         "✨ После оплаты срок автоматически добавится к текущему.\n"
         " Надёжное подключение каждый день."
@@ -2320,8 +2322,8 @@ async def gifts_bonus(callback: CallbackQuery):
         ]
     ])
     await callback.message.edit_text(
-        " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
+        " 🎁 <b>НОВОГОДНИЕ ПОДАРКИ И БОНУСЫ</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
         "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
         "✨ Выбирай, чем порадуешь себя или друзей:",
         reply_markup=keyboard,
@@ -4598,8 +4600,8 @@ async def profile(event):
         else "⚪ Нет данных"
     )
     text = (
-        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
-        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
+        "🎄 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍 · ТВОЙ ПРОФИЛЬ</b>\n"
+        "<b>НОВОГОДНИЙ ЛИЧНЫЙ КАБИНЕТ</b> ✧\n\n"
         f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
         f"<code>ID {event.from_user.id}</code>\n\n"
         "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
@@ -4823,8 +4825,8 @@ async def connection(callback: CallbackQuery):
                 if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
             )
             text = (
-                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
-                " ━━━━━━━━━━━━━ \n"
+                "❄️ <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+                " ✧ ━━━━━━━━━━━━━ ✧\n"
                 "🟢 Подписка активна.\n"
                 f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
                 + gift_period_text
@@ -4834,7 +4836,7 @@ async def connection(callback: CallbackQuery):
         else:
             text = (
                 "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-                " ━━━━━━━━━━━━━ \n"
+                " ✧ ━━━━━━━━━━━━━ ✧\n"
                 "🔴 Активной подписки пока нет.\n\n"
                 "Выбери тариф или активируй пробный период."
             )
@@ -4880,8 +4882,8 @@ async def connection(callback: CallbackQuery):
 
 def support_menu_content():
     text = (
-        "🛟 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
+        "🎅 <b>НОВОГОДНЯЯ ПОДДЕРЖКА KYLE VPN</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
         "Если возникли вопросы по оплате, подписке или подключению VPN — "
         "мы поможем разобраться.\n\n"
         "💬 <b>Связь с администратором:</b> @denisabi\n"
