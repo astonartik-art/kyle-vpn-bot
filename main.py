@@ -5254,7 +5254,7 @@ async def admin_monitor(callback: CallbackQuery):
     try:
         rows, total_up, total_down, online_error, last_error = await get_monitoring_snapshot()
     except Exception as exc:
-        await callback.message.answer(
+        await callback.message.edit_text(
             "⚠️ <b>Не удалось получить мониторинг 3X-UI.</b>\n"
             f"<code>{escape(str(exc)[:300])}</code>",
             reply_markup=navigation_menu(
@@ -5306,7 +5306,7 @@ async def admin_monitor(callback: CallbackQuery):
     if last_error:
         lines.append("⚠️ Время последней активности недоступно в API этой версии панели.")
 
-    await callback.message.answer(
+    await callback.message.edit_text(
         "\n".join(lines),
         reply_markup=navigation_menu(
             back_callback="admin_home", back_text="⬅️ В админ-панель",
