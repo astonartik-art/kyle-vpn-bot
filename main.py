@@ -8,6 +8,8 @@ import aiohttp
 from aiohttp import web
 import json
 import uuid
+import hmac
+import hashlib
 from urllib.parse import quote, urlencode
 
 from datetime import datetime, timedelta, timezone
@@ -32,6 +34,7 @@ from aiogram.types import (
 TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = os.getenv("ADMIN_ID")
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+PUBLIC_BASE_URL = (os.getenv("PUBLIC_BASE_URL") or (f"https://{os.getenv('RAILWAY_PUBLIC_DOMAIN')}" if os.getenv("RAILWAY_PUBLIC_DOMAIN") else "")).strip().rstrip("/")
 MINIAPP_API_SECRET = os.getenv("MINIAPP_API_SECRET", "")
 DATA_DIR = "/app/data"
 DB_NAME = os.path.join(DATA_DIR, "kyle_vpn.db")
@@ -4798,12 +4801,24 @@ async def connection(callback: CallbackQuery):
             callback.message.chat.id,
             callback.message.message_id
         )
+        keyboard_rows = []
+        if active and vpn_link and PUBLIC_BASE_URL:
+            for app_key, app_title in (
+                ("happ", "🚀 HAPP"),
+                ("incy", "🔗 INCY"),
+                ("hitwave", "📡 HITWAVE")
+            ):
+                signed_url = build_app_import_url(callback.from_user.id, app_key)
+                keyboard_rows.append([InlineKeyboardButton(text=app_title, url=signed_url)])
+        elif active and vpn_link:
+            text += "\\n\\n⚠️ Кнопки автоматического импорта временно недоступны. Скопируй ключ выше и добавь его в приложение."
+        keyboard_rows.append([
+            InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ])
         await callback.message.edit_text(
             text,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
-                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
-            ]]),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard_rows),
             parse_mode="HTML"
         )
     except Exception as exc:
@@ -6395,8 +6410,88 @@ async def miniapp_api_wheel_spin(request):
     })
 
 
+def build_app_import_url(tg_id, app_key):
+    expires = int(datetime.now(timezone.utc).timestamp()) + 600
+    payload = f"{int(tg_id)}:{app_key}:{expires}"
+    signature = hmac.new(
+        (TOKEN or "").encode(),
+        payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    return f"{PUBLIC_BASE_URL}/connect/{app_key}/{int(tg_id)}/{expires}/{signature}"
+
+
+async def app_import_redirect(request):
+    app_key = request.match_info.get("app", "")
+    if app_key not in ("happ", "incy", "hitwave"):
+        raise web.HTTPNotFound()
+    try:
+        tg_id = int(request.match_info["tg_id"])
+        expires = int(request.match_info["expires"])
+    except (KeyError, TypeError, ValueError):
+        raise web.HTTPBadRequest()
+    signature = request.match_info.get("signature", "")
+    payload = f"{tg_id}:{app_key}:{expires}"
+    expected = hmac.new((TOKEN or "").encode(), payload.encode(), hashlib.sha256).hexdigest()
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    if (tg_id <= 0 or expires < now_ts or expires > now_ts + 660
+            or not hmac.compare_digest(signature, expected)):
+        raise web.HTTPForbidden(text="Ссылка недействительна или устарела. Вернись в бот и попробуй снова.")
+
+    user = await get_user(tg_id)
+    if not user or not user["subscription_until"]:
+        raise web.HTTPForbidden(text="Активная подписка не найдена. Вернись в KYLE VPN.")
+    try:
+        expiry = datetime.fromisoformat(user["subscription_until"])
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= datetime.now(timezone.utc):
+            raise web.HTTPForbidden(text="Подписка закончилась. Продли её в KYLE VPN.")
+    except (TypeError, ValueError):
+        raise web.HTTPForbidden(text="Не удалось проверить срок подписки.")
+
+    vpn_link, error = await vpn_link_or_error(tg_id, expiry)
+    if not vpn_link:
+        raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
+
+    if app_key == "incy":
+        target_url = f"incy://add/{quote(vpn_link, safe='')}"
+        app_name = "INCY"
+    elif app_key == "happ":
+        target_url = vpn_link
+        app_name = "HAPP"
+    else:
+        target_url = vpn_link
+        app_name = "HITWAVE"
+
+    safe_target = escape(target_url, quote=True)
+    safe_key = escape(vpn_link)
+    safe_name = escape(app_name)
+    page = f"""<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KYLE VPN — импорт подключения</title>
+<style>
+body{{margin:0;background:#111;color:#f5f5f5;font:16px Arial,sans-serif;display:grid;place-items:center;min-height:100vh}}
+main{{width:min(440px,calc(100% - 40px));background:#202020;border:1px solid #444;border-radius:18px;padding:24px;box-sizing:border-box}}
+button,a{{display:block;width:100%;box-sizing:border-box;border:0;border-radius:12px;padding:14px;margin-top:12px;background:#eee;color:#111;text-align:center;text-decoration:none;font-weight:bold;font-size:16px}}
+pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#111;padding:12px;border-radius:10px;font-size:12px}}
+small{{color:#aaa}}
+</style></head><body><main>
+<h2>🚀 KYLE VPN · {safe_name}</h2>
+<p>Пробуем открыть приложение и передать твой персональный ключ…</p>
+<a href="{safe_target}">Открыть {safe_name}</a>
+<p><small>Если приложение не открылось автоматически, нажми кнопку выше. Если импорт не сработал — скопируй ключ вручную.</small></p>
+<pre id="key">{safe_key}</pre>
+<button onclick="navigator.clipboard.writeText(document.getElementById('key').innerText).then(()=>this.innerText='Скопировано ✓')">Скопировать ключ</button>
+</main><script>
+setTimeout(()=>{{ window.location.href = "{safe_target}"; }}, 350);
+</script></body></html>"""
+    return web.Response(text=page, content_type="text/html")
+
+
 async def start_miniapp_api():
     app = web.Application(client_max_size=16 * 1024)
+    app.router.add_get("/connect/{app}/{tg_id}/{expires}/{signature}", app_import_redirect)
     app.router.add_get("/miniapp/overview", miniapp_api_overview)
     app.router.add_get("/miniapp/history", miniapp_api_history)
     app.router.add_post("/miniapp/wheel/spin", miniapp_api_wheel_spin)
