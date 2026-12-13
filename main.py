@@ -127,7 +127,7 @@ async def send_main_menu(chat_id, text):
 
 def main_menu_text():
     lines = [
-        "🎄 <b>НОВОГОДНЕЕ НАСТРОЕНИЕ KYLE VPN</b>",
+        "🎄 <b>НОВОГОДНЕЕ НАСТРОЕНИЕ</b>",
         "<b>ＫＹＬＥ  ＶＰＮ</b>",
         "<b>PREMIUM VPN SERVICE · WINTER EDITION</b>",
         "",
