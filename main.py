@@ -5630,7 +5630,7 @@ async def admin_monitor(callback: CallbackQuery):
     if not rows:
         lines.append("Пользователей пока нет.")
     else:
-        for item in rows[:15]:
+        for item in rows[:10]:
             name = escape(str(item["name"]))
             username = f" (@{escape(item['username'])})" if item["username"] else ""
             status = "🟢 Онлайн" if item["online"] else "⚪ Не в сети"
@@ -5668,8 +5668,8 @@ async def admin_monitor(callback: CallbackQuery):
             )
             if not item["has_stats"]:
                 lines.append("⚠️ Счётчики трафика пока не найдены.")
-        if len(rows) > 15:
-            lines.append(f"\nПоказаны первые 15 из {len(rows)} пользователей.")
+        if len(rows) > 10:
+            lines.append(f"\nПоказаны первые 10 из {len(rows)} пользователей.")
 
     if online_error:
         lines.append("\n⚠️ Онлайн-статус недоступен в API этой версии панели.")
@@ -5801,7 +5801,7 @@ async def render_admin_user(callback, tg_id):
         cursor = await db.execute("""
             SELECT COUNT(*) AS completed_count, COALESCE(SUM(amount), 0) AS total
             FROM bonus_orders
-            WHERE tg_id = ? AND status = 'completed'
+            WHERE tg_id = ? AND status = 'paid'
         """, (tg_id,))
         bonus = await cursor.fetchone()
         cursor = await db.execute(
@@ -5820,7 +5820,7 @@ async def render_admin_user(callback, tg_id):
 
     bonus_balance = await get_bonus_balance(tg_id)
     paid_count = int(payment["paid_count"] or 0) + int(manual["paid_count"] or 0)
-    paid_rubles = int(manual["total"] or 0) + int(payment["other_total"] or 0)
+    paid_rubles = int(manual["total"] or 0) + round(int(payment["other_total"] or 0) / 100)
     stars_total = int(payment["stars_total"] or 0)
     bonus_count = int(bonus["completed_count"] or 0)
     last_paid_dates = [
