@@ -3954,7 +3954,8 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         "VPN-подключение создано и отправлено клиенту.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="🛠 В админ-панель", callback_data="admin_home")],
-            [InlineKeyboardButton(text="📋 К заявкам", callback_data="admin_orders")]
+            [InlineKeyboardButton(text="📋 К заявкам", callback_data="admin_orders")],
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
         ]),
         parse_mode="HTML"
     )
