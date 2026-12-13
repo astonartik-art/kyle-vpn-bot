@@ -1085,6 +1085,54 @@ async def cleanup_previous_bot_messages(chat_id):
             print(f"Message cleanup deferred ({message_id}): {str(exc)[:120]}")
     return deleted
 
+async def cleanup_after_callback(handler, event, data):
+    """Keep only the screen produced by the latest button press."""
+    callback = event
+    chat_id = getattr(getattr(callback, "message", None), "chat", None)
+    message_id = getattr(getattr(callback, "message", None), "message_id", None)
+    if chat_id is None or message_id is None:
+        return await handler(event, data)
+
+    chat_id = int(chat_id.id)
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT message_id FROM bot_messages_to_cleanup WHERE chat_id = ?",
+            (chat_id,)
+        )
+        before_ids = {int(row[0]) for row in await cursor.fetchall()}
+
+    try:
+        return await handler(event, data)
+    finally:
+        try:
+            async with aiosqlite.connect(DB_NAME) as db:
+                cursor = await db.execute(
+                    "SELECT message_id FROM bot_messages_to_cleanup WHERE chat_id = ? ORDER BY message_id",
+                    (chat_id,)
+                )
+                current_ids = {int(row[0]) for row in await cursor.fetchall()}
+
+            # If the handler sent a replacement screen, keep the newest one.
+            # If it edited the current screen in place, keep that message instead.
+            new_ids = current_ids - before_ids
+            keep_id = max(new_ids) if new_ids else int(message_id)
+
+            for old_id in sorted(current_ids):
+                if old_id == keep_id:
+                    continue
+                try:
+                    await bot.delete_message(chat_id=chat_id, message_id=old_id)
+                    async with aiosqlite.connect(DB_NAME) as db:
+                        await db.execute(
+                            "DELETE FROM bot_messages_to_cleanup WHERE chat_id = ? AND message_id = ?",
+                            (chat_id, old_id)
+                        )
+                        await db.commit()
+                except Exception as exc:
+                    print(f"Callback screen cleanup deferred ({old_id}): {str(exc)[:120]}")
+        except Exception as exc:
+            print(f"Callback cleanup failed: {str(exc)[:160]}")
+
 
 async def track_outgoing_messages(make_request, bot_instance, method):
     """Track outgoing bot messages of all types for cleanup on the next Start."""
@@ -6291,8 +6339,9 @@ async def main():
 
     await init_db()
 
-    # Track all outgoing text messages so the next /start can clear the chat.
+    # Track outgoing messages and keep callback navigation to one active screen.
     bot.session.middleware.register(track_outgoing_messages)
+    dp.callback_query.outer_middleware(cleanup_after_callback)
 
     api_runner = await start_miniapp_api()
 
