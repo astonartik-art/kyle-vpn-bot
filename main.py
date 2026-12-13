@@ -1299,8 +1299,8 @@ async def home(callback: CallbackQuery):
 @dp.callback_query(F.data == "home_delete_notice")
 async def home_delete_notice(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
-    # Удаляем уведомление о подарке и остальные сохранённые сообщения бота.
-    await cleanup_previous_bot_messages(callback.message.chat.id)
+    # Удаляем только уведомление о подарке, не затрагивая остальные сообщения.
+    await callback.message.delete()
     welcome = await send_main_menu(callback.message.chat.id, main_menu_text())
     await remember_bot_message(callback.message.chat.id, welcome.message_id)
     await callback.answer()
