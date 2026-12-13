@@ -6511,7 +6511,10 @@ async def happ_subscription(request):
     return web.Response(
         text=body,
         content_type="text/plain",
-        headers={"Cache-Control": "no-store, no-cache, must-revalidate"}
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate",
+            "profile-title": "KYLE VPN",
+        }
     )
 
 
