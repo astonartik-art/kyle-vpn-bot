@@ -1225,7 +1225,7 @@ async def start(message: Message):
                     [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")],
                     [
                         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
-                        InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+                        InlineKeyboardButton(text="🌐 Подключение", callback_data="connection_gift_locked")
                     ],
                     [InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")]
                 ]),
@@ -4746,6 +4746,11 @@ async def referral_count(tg_id):
             (tg_id,)
         )
         return (await cursor.fetchone())[0]
+
+@dp.callback_query(F.data == "connection_gift_locked")
+async def connection_gift_locked(callback: CallbackQuery):
+    await callback.answer("Сначала активируйте подарок 🫶", show_alert=True)
+
 
 @dp.callback_query(F.data == "connection")
 async def connection(callback: CallbackQuery):
