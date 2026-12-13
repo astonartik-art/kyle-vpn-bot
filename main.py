@@ -1960,7 +1960,7 @@ async def redeem_promo(message: Message):
             )
             await db.commit()
 
-        link, error = await vpn_link_or_error(message.from_user.id, new_end, rotate_key=True)
+        link, error = await vpn_link_or_error(message.from_user.id, new_end)
         result = (
             "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
             if link else f"\n⚠️ {escape(error or 'Не удалось обновить VPN-ссылку')}"
@@ -3030,7 +3030,7 @@ async def gift_redeem(callback: CallbackQuery):
             except ValueError:
                 pass
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(callback.from_user.id, end, rotate_key=True)
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute("BEGIN IMMEDIATE")
             cursor = await db.execute(
@@ -3564,7 +3564,7 @@ async def bonus_confirm(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(callback.from_user.id, end, rotate_key=True)
+        vpn_link = await ensure_vpn_client(callback.from_user.id, end)
 
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -3919,7 +3919,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
                 pass
 
         end = start_at + timedelta(days=tariff["days"])
-        vpn_link = await ensure_vpn_client(order["tg_id"], end, rotate_key=True)
+        vpn_link = await ensure_vpn_client(order["tg_id"], end)
 
         async with aiosqlite.connect(DB_NAME) as db:
             await db.execute(
@@ -4213,7 +4213,7 @@ async def successful_payment(message: Message):
             print(f"Cashback notification failed for {message.from_user.id}: {str(exc)[:200]}")
 
     try:
-        vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end, rotate_key=True)
+        vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
     except Exception as exc:
         print(f"VPN link generation failed after payment for {message.from_user.id}: {str(exc)[:200]}")
         vpn_link, vpn_error = None, "Подписка активирована, но ссылку подключения не удалось получить. Открой профиль или обратись в поддержку."
@@ -5082,7 +5082,7 @@ async def grant_subscription(message: Message):
         return
 
     end = await activate_subscription(target_id, days)
-    vpn_link, vpn_error = await vpn_link_or_error(target_id, end, rotate_key=True)
+    vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
     vpn_details = (
         "\n\nКнопка подключения отправлена пользователю."
         if vpn_link else f"\n⚠️ {vpn_error}"
@@ -6012,7 +6012,7 @@ async def admin_extend_apply(callback: CallbackQuery):
         await callback.answer("Пользователь не найден.", show_alert=True)
         return
     end = await activate_subscription(tg_id, 30)
-    link, error = await vpn_link_or_error(tg_id, end, rotate_key=True)
+    link, error = await vpn_link_or_error(tg_id, end)
     await callback.answer("Подписка продлена.")
     await callback.message.answer(
         "✅ Подписка продлена на 30 дней.\n"
