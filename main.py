@@ -4148,11 +4148,21 @@ async def successful_payment(message: Message):
         await db.commit()
 
     if referral_purchase_reward:
-        await notify_referral_purchase_bonus(*referral_purchase_reward)
+        try:
+            await notify_referral_purchase_bonus(*referral_purchase_reward)
+        except Exception as exc:
+            print(f"Referral purchase notification failed for {message.from_user.id}: {str(exc)[:200]}")
     if cashback_reward:
-        await notify_cashback(message.from_user.id, *cashback_reward)
+        try:
+            await notify_cashback(message.from_user.id, *cashback_reward)
+        except Exception as exc:
+            print(f"Cashback notification failed for {message.from_user.id}: {str(exc)[:200]}")
 
-    vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
+    try:
+        vpn_link, vpn_error = await vpn_link_or_error(message.from_user.id, new_end)
+    except Exception as exc:
+        print(f"VPN link generation failed after payment for {message.from_user.id}: {str(exc)[:200]}")
+        vpn_link, vpn_error = None, "Подписка активирована, но ссылку подключения не удалось получить. Открой профиль или обратись в поддержку."
     vpn_details = (
         "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
         if vpn_link else f"\n⚠️ {vpn_error}"
