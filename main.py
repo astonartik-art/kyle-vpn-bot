@@ -5743,7 +5743,12 @@ async def admin_ram_execute(callback: CallbackQuery):
         parse_mode="HTML"
     )
 
+    stage = "SSH-подключение"
     try:
+        print(
+            f"[RAM] Starting SSH connection to {host}:{port} as {username}",
+            flush=True
+        )
         async with asyncssh.connect(
             host,
             port=port,
@@ -5751,17 +5756,23 @@ async def admin_ram_execute(callback: CallbackQuery):
             password=password,
             known_hosts=[known_hosts_line],
             agent_path=None,
-            client_keys=[]
+            client_keys=[],
+            connect_timeout=15,
+            login_timeout=15
         ) as conn:
+            stage = "выполнение команды очистки"
+            print("[RAM] SSH connected; running maintenance command", flush=True)
             result = await conn.run(
                 "sudo -n /usr/local/sbin/kyle-ram-maintenance",
                 check=True,
                 timeout=30
             )
 
+        stage = "получение результата"
         output = (result.stdout or "").strip()
         if not output:
             output = "Команда выполнена, но сервер не вернул показатели RAM."
+        print("[RAM] Maintenance command completed successfully", flush=True)
         await callback.message.edit_text(
             "✅ <b>Очистка RAM выполнена</b>\n\n"
             f"<pre>{escape(output[:3000])}</pre>\n"
@@ -5772,14 +5783,24 @@ async def admin_ram_execute(callback: CallbackQuery):
             parse_mode="HTML"
         )
     except Exception as exc:
-        await callback.message.edit_text(
-            "⚠️ <b>Не удалось выполнить очистку RAM.</b>\n"
-            f"<code>{escape(str(exc)[:500])}</code>",
-            reply_markup=navigation_menu(
-                back_callback="admin_monitor", back_text="⬅️ К мониторингу"
-            ),
-            parse_mode="HTML"
-        )
+        error_text = f"[RAM] Failure during {stage}: {type(exc).__name__}: {exc}"
+        print(error_text[:1000], flush=True)
+        try:
+            await callback.message.edit_text(
+                "⚠️ <b>Не удалось выполнить очистку RAM.</b>\n"
+                f"Этап: <b>{escape(stage)}</b>\n"
+                f"<code>{escape(str(exc)[:400])}</code>",
+                reply_markup=navigation_menu(
+                    back_callback="admin_monitor", back_text="⬅️ К мониторингу"
+                ),
+                parse_mode="HTML"
+            )
+        except Exception as telegram_exc:
+            print(
+                f"[RAM] Failed to report error to Telegram: "
+                f"{type(telegram_exc).__name__}: {telegram_exc}",
+                flush=True
+            )
 
 
 def admin_user_keyboard(tg_id, enabled=None):
