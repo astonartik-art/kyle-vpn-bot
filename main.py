@@ -91,22 +91,22 @@ def main_menu():
     # Premium compact layout; Telegram controls the actual button styling.
     rows = [
         [
-            InlineKeyboardButton(text="✦ Тарифы", callback_data="shop"),
+            InlineKeyboardButton(text="🎄 Тарифы", callback_data="shop"),
             InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")
         ],
         [
-            InlineKeyboardButton(text="◈ Профиль", callback_data="profile"),
-            InlineKeyboardButton(text="⌁ Подключение", callback_data="connection")
+            InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+            InlineKeyboardButton(text="❄️ Подключение", callback_data="connection")
         ],
         [
             InlineKeyboardButton(text="▶️ Start", callback_data="start_button"),
-            InlineKeyboardButton(text="🆘 Поддержка", callback_data="help")
+            InlineKeyboardButton(text="💬 Поддержка", callback_data="help")
         ],
     ]
     if WEBAPP_URL:
         rows.insert(0, [
             InlineKeyboardButton(
-                text="✧ Открыть KYLE VPN",
+                text="✨ Открыть KYLE VPN",
                 web_app=WebAppInfo(url=WEBAPP_URL)
             )
         ])
@@ -127,13 +127,14 @@ async def send_main_menu(chat_id, text):
 
 def main_menu_text():
     lines = [
+        "🎄 <b>НОВОГОДНЕЕ НАСТРОЕНИЕ KYLE VPN</b>",
         "<b>ＫＹＬＥ  ＶＰＮ</b>",
-        "<b>PREMIUM VPN SERVICE</b>",
+        "<b>PREMIUM VPN SERVICE · WINTER EDITION</b>",
         "",
-        "╭───────────────",
-        "│ <b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
-        "│ Быстро. Надёжно. Без лишних границ.",
-        "╰───────────────",
+        "✧ ━━━━━━━ ❄️ ━━━━━━━ ✧",
+        "<b>ТВОЯ СВОБОДА В ИНТЕРНЕТЕ</b>",
+        "Встречай новый год на своей волне.",
+        "✧ ━━━━━━━ 🎄 ━━━━━━━ ✧",
         "",
         "<b>✦ ПРЕИМУЩЕСТВА KYLE VPN</b>",
         "│ 🎁  24 часа пробного доступа",
@@ -146,9 +147,10 @@ def main_menu_text():
         "│ 📶  Стабильное соединение",
         "│ 💎  Премиальное качество",
         "",
-        "━━━━━━━━━━━━━━━━",
+        "✧ ━━━━━━━━━━━━━ ✧",
         "<b>ВЫБИРАЙ СВОЙ РАЗДЕЛ</b>",
-        "Нажми на нужную кнопку ниже  <b>↓</b>"
+        "Пусть новый год начнётся с комфортного подключения.",
+        "Нажми на нужную кнопку ниже  <b>↓</b>  ❄️"
     ]
     return chr(10).join(lines)
 
@@ -1198,8 +1200,69 @@ async def cleanup_after_callback(handler, event, data):
             print(f"Callback cleanup failed: {str(exc)[:160]}")
 
 
+def apply_winter_theme_to_method(method):
+    """Apply the temporary New Year visual language to every Telegram screen."""
+    method_name = type(method).__name__
+    if method_name in {"AnswerCallbackQuery", "AnswerPreCheckoutQuery"}:
+        return
+
+    parse_mode = getattr(method, "parse_mode", None)
+    is_html = str(parse_mode or "").upper() == "HTML"
+    prefix = (
+        "🎄 <b>KYLE VPN · НОВОГОДНИЙ СЕЗОН</b>\n✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
+        if is_html
+        else "🎄 KYLE VPN · НОВОГОДНИЙ СЕЗОН\n✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
+    )
+    suffix = "\n\n❄️ <i>С теплом, KYLE VPN</i> ✦" if is_html else "\n\n❄️ С теплом, KYLE VPN ✦"
+
+    for field, limit in (("text", 4096), ("caption", 1024)):
+        value = getattr(method, field, None)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if (
+            "KYLE VPN · НОВОГОДНИЙ СЕЗОН" in value
+            or "НОВОГОД" in value.upper()
+            or "ЗИМН" in value.upper()
+            or "WINTER EDITION" in value.upper()
+        ):
+            continue
+        if len(value) + len(prefix) + len(suffix) <= limit:
+            try:
+                setattr(method, field, prefix + value + suffix)
+            except (AttributeError, TypeError, ValueError):
+                pass
+
+    # Telegram has no custom button colors; a subtle champagne marker gives
+    # every inline and reply keyboard the same seasonal visual language.
+    markup = None if method_name == "SendInvoice" else getattr(method, "reply_markup", None)
+    if markup is not None:
+        # Keep reply-keyboard labels unchanged: handlers rely on their exact
+        # text ("▶️ Start", "🆘 Поддержка"). Inline buttons use callback_data
+        # and can safely receive the seasonal marker.
+        rows = getattr(markup, "inline_keyboard", None) or []
+        for row in rows:
+            for button in row:
+                label = getattr(button, "text", None)
+                if isinstance(label, str) and label and not label.startswith(("✧ ", "🎄 ")):
+                    if len(label) <= 58:
+                        try:
+                            button.text = "✧ " + label
+                        except (AttributeError, TypeError, ValueError):
+                            pass
+
+    # Keep payment data untouched; only add a seasonal touch to invoice copy.
+    if method_name == "SendInvoice":
+        title = getattr(method, "title", None)
+        description = getattr(method, "description", None)
+        if isinstance(title, str) and len(title) <= 27 and "🎄" not in title:
+            method.title = title + " 🎄"
+        if isinstance(description, str) and len(description) <= 220 and "НОВОГОДНИЙ СЕЗОН" not in description:
+            method.description = description + " Новогодний сезон KYLE VPN 🎄"
+
+
 async def track_outgoing_messages(make_request, bot_instance, method):
-    """Track outgoing bot messages of all types for cleanup on the next Start."""
+    """Apply the seasonal theme and track outgoing messages for cleanup on /start."""
+    apply_winter_theme_to_method(method)
     result = await make_request(bot_instance, method)
     try:
         # Keep the message that installs the persistent Start/Support keyboard.
@@ -1221,7 +1284,6 @@ async def track_outgoing_messages(make_request, bot_instance, method):
     except Exception as exc:
         print(f"Outgoing message tracking failed: {str(exc)[:160]}")
     return result
-
 
 @dp.message(CommandStart())
 @dp.message(F.text == "▶️ Start")
@@ -2199,9 +2261,9 @@ async def shop(event):
         return
 
     text = (
-        " <b>ТАРИФЫ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
-        "Выбери подходящий срок подписки и оставайся на связи.\n\n"
+        " 🎄 <b>ЗИМНИЕ ТАРИФЫ KYLE VPN</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
+        "Выбери подходящий срок подписки и оставайся на связи в новом году.\n\n"
         "📱 До 3 одновременных подключений на одной подписке.\n"
         "✨ После оплаты срок автоматически добавится к текущему.\n"
         " Надёжное подключение каждый день."
@@ -2320,8 +2382,8 @@ async def gifts_bonus(callback: CallbackQuery):
         ]
     ])
     await callback.message.edit_text(
-        " <b>ПОДАРКИ И БОНУСЫ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
+        " 🎁 <b>НОВОГОДНИЕ ПОДАРКИ И БОНУСЫ</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
         "Здесь собраны подарочные подписки, бонусы и специальные возможности.\n\n"
         "✨ Выбирай, чем порадуешь себя или друзей:",
         reply_markup=keyboard,
@@ -4598,8 +4660,8 @@ async def profile(event):
         else "⚪ Нет данных"
     )
     text = (
-        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
-        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
+        "🎄 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍 · ТВОЙ ПРОФИЛЬ</b>\n"
+        "<b>НОВОГОДНИЙ ЛИЧНЫЙ КАБИНЕТ</b> ✧\n\n"
         f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
         f"<code>ID {event.from_user.id}</code>\n\n"
         "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
@@ -4823,8 +4885,8 @@ async def connection(callback: CallbackQuery):
                 if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
             )
             text = (
-                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
-                " ━━━━━━━━━━━━━ \n"
+                "❄️ <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+                " ✧ ━━━━━━━━━━━━━ ✧\n"
                 "🟢 Подписка активна.\n"
                 f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
                 + gift_period_text
@@ -4834,7 +4896,7 @@ async def connection(callback: CallbackQuery):
         else:
             text = (
                 "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
-                " ━━━━━━━━━━━━━ \n"
+                " ✧ ━━━━━━━━━━━━━ ✧\n"
                 "🔴 Активной подписки пока нет.\n\n"
                 "Выбери тариф или активируй пробный период."
             )
@@ -4880,8 +4942,8 @@ async def connection(callback: CallbackQuery):
 
 def support_menu_content():
     text = (
-        "🛟 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
-        " ━━━━━━━━━━━━━ \n"
+        "🎅 <b>НОВОГОДНЯЯ ПОДДЕРЖКА KYLE VPN</b>\n"
+        " ✧ ━━━━━━━━━━━━━ ✧\n"
         "Если возникли вопросы по оплате, подписке или подключению VPN — "
         "мы поможем разобраться.\n\n"
         "💬 <b>Связь с администратором:</b> @denisabi\n"
