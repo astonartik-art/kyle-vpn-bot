@@ -989,9 +989,11 @@ async def vpn_link_or_error(tg_id, expiry):
 
 
 def happ_import_button(vpn_link):
+    # Telegram inline URL buttons reject custom happ:// schemes.
+    # Open the bot's connection screen instead; the VLESS key is shown in message text.
     return InlineKeyboardButton(
-        text="🚀 ОТКРЫТЬ В HAPP",
-        url=f"happ://add/{quote(vpn_link, safe='')}"
+        text="🌐 МОИ ПОДКЛЮЧЕНИЯ",
+        callback_data="connection"
     )
 
 
@@ -2388,8 +2390,10 @@ async def trial(callback: CallbackQuery):
 
     vpn_link, vpn_error = await vpn_link_or_error(callback.from_user.id, end)
     vpn_details = (
-        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
-        if vpn_link else f"\n⚠️ {vpn_error}"
+        "\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
+        f"<code>{escape(vpn_link)}</code>\n"
+        "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+        if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку подключения')}"
     )
 
     await callback.message.edit_text(
