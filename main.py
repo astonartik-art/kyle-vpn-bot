@@ -1298,13 +1298,8 @@ async def home(callback: CallbackQuery):
 
 @dp.callback_query(F.data == "home_delete_notice")
 async def home_delete_notice(callback: CallbackQuery):
-    await clear_renewal_authorization(callback.from_user.id)
-    # Превращаем уведомление в главное меню, чтобы не создавать дубликат.
-    await callback.message.edit_text(
-        main_menu_text(),
-        reply_markup=main_menu(),
-        parse_mode="HTML"
-    )
+    # Скрываем только уведомление о подарке, не меняя меню и другие сообщения.
+    await callback.message.delete()
     await callback.answer()
 
 
