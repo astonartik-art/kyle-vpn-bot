@@ -5338,7 +5338,8 @@ async def admin_users(callback: CallbackQuery):
             status = "🟢 Активна" if active else "🔴 Не активна"
             lines.append(
                 f"• <b>{name}</b>{username}\n"
-                f"  ID: <code>{user['tg_id']}</code> · {status}"
+                f"  ID: <code>{user['tg_id']}</code> · {status}\n"
+                f"  📅 Регистрация: {format_date(user['created_at'])}"
             )
         text = "\n".join(lines)
 
