@@ -1200,8 +1200,62 @@ async def cleanup_after_callback(handler, event, data):
             print(f"Callback cleanup failed: {str(exc)[:160]}")
 
 
+def apply_winter_theme_to_method(method):
+    """Apply the temporary New Year visual language to every Telegram screen."""
+    method_name = type(method).__name__
+    if method_name in {"AnswerCallbackQuery", "AnswerPreCheckoutQuery"}:
+        return
+
+    parse_mode = getattr(method, "parse_mode", None)
+    is_html = str(parse_mode or "").upper() == "HTML"
+    prefix = (
+        "🎄 <b>KYLE VPN · НОВОГОДНИЙ СЕЗОН</b>\n✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
+        if is_html
+        else "🎄 KYLE VPN · НОВОГОДНИЙ СЕЗОН\n✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
+    )
+    suffix = "\n\n❄️ <i>С теплом, KYLE VPN</i> ✦" if is_html else "\n\n❄️ С теплом, KYLE VPN ✦"
+
+    for field, limit in (("text", 4096), ("caption", 1024)):
+        value = getattr(method, field, None)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if "KYLE VPN · НОВОГОДНИЙ СЕЗОН" in value:
+            continue
+        if len(value) + len(prefix) + len(suffix) <= limit:
+            try:
+                setattr(method, field, prefix + value + suffix)
+            except (AttributeError, TypeError, ValueError):
+                pass
+
+    # Telegram has no custom button colors; a subtle champagne marker gives
+    # every inline and reply keyboard the same seasonal visual language.
+    markup = getattr(method, "reply_markup", None)
+    if markup is not None:
+        for rows_name in ("inline_keyboard", "keyboard"):
+            rows = getattr(markup, rows_name, None) or []
+            for row in rows:
+                for button in row:
+                    label = getattr(button, "text", None)
+                    if isinstance(label, str) and label and not label.startswith(("✧ ", "🎄 ")):
+                        if len(label) <= 58:
+                            try:
+                                button.text = "✧ " + label
+                            except (AttributeError, TypeError, ValueError):
+                                pass
+
+    # Keep payment data untouched; only add a seasonal touch to invoice copy.
+    if method_name == "SendInvoice":
+        title = getattr(method, "title", None)
+        description = getattr(method, "description", None)
+        if isinstance(title, str) and len(title) <= 27 and "🎄" not in title:
+            method.title = title + " 🎄"
+        if isinstance(description, str) and len(description) <= 220 and "НОВОГОДНИЙ СЕЗОН" not in description:
+            method.description = description + " Новогодний сезон KYLE VPN 🎄"
+
+
 async def track_outgoing_messages(make_request, bot_instance, method):
-    """Track outgoing bot messages of all types for cleanup on the next Start."""
+    """Apply the seasonal theme and track outgoing messages for cleanup on /start."""
+    apply_winter_theme_to_method(method)
     result = await make_request(bot_instance, method)
     try:
         # Keep the message that installs the persistent Start/Support keyboard.
@@ -1223,7 +1277,6 @@ async def track_outgoing_messages(make_request, bot_instance, method):
     except Exception as exc:
         print(f"Outgoing message tracking failed: {str(exc)[:160]}")
     return result
-
 
 @dp.message(CommandStart())
 @dp.message(F.text == "▶️ Start")
