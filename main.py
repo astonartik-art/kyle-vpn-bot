@@ -4670,7 +4670,7 @@ async def profile(event):
         "🎄 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍 · ТВОЙ ПРОФИЛЬ</b>\n"
         "<b>НОВОГОДНИЙ ЛИЧНЫЙ КАБИНЕТ</b> ✧\n\n"
         f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
-        f"<code>ID {event.from_user.id}</code>\n\n"
+        f"ID <code>{event.from_user.id}</code>\n\n"
         "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
         f"{rank_text}\n\n"
         "📡 <b>СТАТУС ПОДПИСКИ</b>\n"
