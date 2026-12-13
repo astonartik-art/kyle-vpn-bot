@@ -5536,7 +5536,7 @@ async def admin_monitor(callback: CallbackQuery):
         await callback.answer("Нет доступа.", show_alert=True)
         return
 
-    await callback.answer("Получаю данные 3X-UI…")
+    await callback.answer("Проверяю сервер и клиентов 3X-UI…")
     try:
         rows, total_up, total_down, online_error, last_error = await get_monitoring_snapshot()
     except Exception as exc:
@@ -5550,18 +5550,81 @@ async def admin_monitor(callback: CallbackQuery):
         )
         return
 
+    server_lines = []
+    try:
+        status_result = await xui_request("GET", "server/status")
+        status = status_result.get("obj") or {}
+        if isinstance(status, list):
+            status = status[0] if status else {}
+        if not isinstance(status, dict) or not status:
+            raise RuntimeError("Панель не вернула показатели сервера")
+
+        def status_value(value, suffix=""):
+            if value is None or value == "":
+                return "нет данных"
+            if isinstance(value, (int, float)):
+                return f"{value:.1f}{suffix}" if isinstance(value, float) else f"{value}{suffix}"
+            return escape(str(value)[:80])
+
+        cpu = status.get("cpu")
+        mem = status.get("mem") or {}
+        disk = status.get("disk") or {}
+        xray = status.get("xray") or {}
+        if not isinstance(mem, dict): mem = {}
+        if not isinstance(disk, dict): disk = {}
+        if not isinstance(xray, dict): xray = {}
+        server_lines.append("<b>🖥 СОСТОЯНИЕ СЕРВЕРА</b>")
+        server_lines.append(f"⚙️ CPU: <b>{status_value(cpu, '%')}</b>")
+        if mem:
+            mem_used = mem.get("current")
+            mem_total = mem.get("total")
+            mem_text = (
+                f"{format_traffic_bytes(mem_used)} / {format_traffic_bytes(mem_total)}"
+                if mem_used is not None and mem_total else status_value(mem_used)
+            )
+            server_lines.append(f"🧠 RAM: <b>{mem_text}</b>")
+        else:
+            server_lines.append("🧠 RAM: нет данных")
+        if disk:
+            disk_used = disk.get("current")
+            disk_total = disk.get("total")
+            disk_text = (
+                f"{format_traffic_bytes(disk_used)} / {format_traffic_bytes(disk_total)}"
+                if disk_used is not None and disk_total else status_value(disk_used)
+            )
+            server_lines.append(f"💾 Диск: <b>{disk_text}</b>")
+        else:
+            server_lines.append("💾 Диск: нет данных")
+        server_lines.append(f"⏱ Uptime: <b>{status_value(status.get('uptime'))}</b>")
+        server_lines.append(
+            f"🛡 Xray: <b>{'🟢 Работает' if xray.get('state') else '⚪ Нет подтверждения статуса'}</b>"
+        )
+        if xray.get("version"):
+            server_lines.append(f"🔖 Версия Xray: <code>{escape(str(xray['version'])[:50])}</code>")
+        if xray.get("clientCount") is not None:
+            server_lines.append(f"👥 Клиентов в Xray: <b>{status_value(xray.get('clientCount'))}</b>")
+    except Exception as exc:
+        server_lines = [
+            "<b>🖥 СОСТОЯНИЕ СЕРВЕРА</b>",
+            "⚠️ Метрики CPU/RAM/диска недоступны через API этой панели.",
+            f"<code>{escape(str(exc)[:180])}</code>"
+        ]
+
     online_count = sum(1 for item in rows if item["online"])
     lines = [
         "📡 <b>МОНИТОРИНГ KYLE VPN</b>",
         " ━━━━━━━━━━━━━ ",
-        f"👥 Пользователей: <b>{len(rows)}</b>",
+        *server_lines,
+        "",
+        "<b>📶 СТАТИСТИКА ПОДКЛЮЧЕНИЙ</b>",
+        f"👥 Пользователей в базе: <b>{len(rows)}</b>",
         f"🟢 Сейчас онлайн: <b>{online_count}</b>",
         f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
         f"⬇️ Получено: <b>{format_traffic_bytes(total_down)}</b>",
         f"📊 Всего трафика: <b>{format_traffic_bytes(total_up + total_down)}</b>",
-        f"📅 Дата отчёта: <b>{datetime.now(MOSCOW_TZ).strftime('%d.%m.%Y %H:%M МСК')}</b>",
+        f"📅 Отчёт: <b>{datetime.now(MOSCOW_TZ).strftime('%d.%m.%Y %H:%M МСК')}</b>",
         "",
-        "<b>КЛИЕНТСКАЯ АНАЛИТИКА · ПО ТРАФИКУ</b>"
+        "<b>КЛИЕНТСКАЯ АНАЛИТИКА · ТОП ПО ТРАФИКУ</b>"
     ]
 
     if not rows:
@@ -5571,10 +5634,7 @@ async def admin_monitor(callback: CallbackQuery):
             name = escape(str(item["name"]))
             username = f" (@{escape(item['username'])})" if item["username"] else ""
             status = "🟢 Онлайн" if item["online"] else "⚪ Не в сети"
-            if item["online"]:
-                last_text = "сейчас"
-            else:
-                last_text = format_last_online(item["last_online"])
+            last_text = "сейчас" if item["online"] else format_last_online(item["last_online"])
             traffic = format_traffic_bytes(item["up"] + item["down"])
             until = item["subscription_until"]
             expiry_text = "не указано"
@@ -5593,10 +5653,7 @@ async def admin_monitor(callback: CallbackQuery):
                         remaining_text = "срок истёк"
                 except (TypeError, ValueError):
                     expiry_text = "дата не распознана"
-            period_start = (
-                format_date(item["last_payment_at"])
-                if item["last_payment_at"] else "нет данных об оплате"
-            )
+            period_start = format_date(item["last_payment_at"]) if item["last_payment_at"] else "нет данных об оплате"
             lines.append(
                 f"\n<b>{name}</b>{username}\n"
                 f"🆔 ID: <code>{item['tg_id']}</code> · {status}\n"
@@ -5624,12 +5681,11 @@ async def admin_monitor(callback: CallbackQuery):
         reply_markup=navigation_menu(
             back_callback="admin_home", back_text="⬅️ В админ-панель",
             extra_rows=[[
-                InlineKeyboardButton(text="🔄 Обновить", callback_data="admin_monitor")
+                InlineKeyboardButton(text="🔄 Обновить мониторинг", callback_data="admin_monitor")
             ]]
         ),
         parse_mode="HTML"
     )
-
 
 
 def admin_user_keyboard(tg_id, enabled=None):
@@ -5664,13 +5720,25 @@ async def render_admin_user(callback, tg_id):
     if not user:
         await callback.message.answer("Пользователь не найден в базе бота.")
         return
+
     until = user["subscription_until"]
+    now = datetime.now(timezone.utc)
+    expiry = None
     active = False
     if until:
         try:
-            active = datetime.fromisoformat(until) > datetime.now(timezone.utc)
+            expiry = datetime.fromisoformat(until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            else:
+                expiry = expiry.astimezone(timezone.utc)
+            active = expiry > now
         except (ValueError, TypeError):
-            pass
+            expiry = None
+    remaining = (
+        f"{max(0, int((expiry - now).total_seconds() + 86399) // 86400)} дн."
+        if active and expiry else ("срок истёк" if until else "нет подписки")
+    )
 
     enabled = None
     client_uuid = None
@@ -5692,6 +5760,75 @@ async def render_admin_user(callback, tg_id):
     except Exception as exc:
         xui_note = f"\n⚠️ Не удалось проверить 3X-UI: {escape(str(exc)[:160])}"
 
+    # Pull the same traffic/online counters used by the admin monitoring screen.
+    traffic_text = "📊 Трафик: нет данных"
+    activity_text = "📡 Активность: нет данных"
+    try:
+        snapshot, _, _, _, _ = await get_monitoring_snapshot()
+        own = next((item for item in snapshot if int(item["tg_id"]) == int(tg_id)), None)
+        if own:
+            traffic_text = (
+                f"⬆️ Отправлено: {format_traffic_bytes(own['up'])}\n"
+                f"⬇️ Получено: {format_traffic_bytes(own['down'])}\n"
+                f"📊 Всего: <b>{format_traffic_bytes(own['up'] + own['down'])}</b>"
+            )
+            activity_text = (
+                "🟢 Сейчас онлайн" if own["online"]
+                else f"⚪ Не в сети\n🕒 Последняя активность: {format_last_online(own['last_online'])}"
+            )
+    except Exception as exc:
+        activity_text = f"⚠️ Не удалось загрузить активность: {escape(str(exc)[:120])}"
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT
+                COUNT(*) AS paid_count,
+                COALESCE(SUM(CASE WHEN currency = 'XTR' THEN amount ELSE 0 END), 0) AS stars_total,
+                COALESCE(SUM(CASE WHEN currency != 'XTR' THEN amount ELSE 0 END), 0) AS other_total,
+                MAX(paid_at) AS last_paid_at
+            FROM payments
+            WHERE tg_id = ? AND status = 'paid'
+        """, (tg_id,))
+        payment = await cursor.fetchone()
+        cursor = await db.execute("""
+            SELECT COUNT(*) AS paid_count, COALESCE(SUM(amount), 0) AS total,
+                   MAX(confirmed_at) AS last_paid_at
+            FROM manual_orders
+            WHERE tg_id = ? AND status = 'paid' AND order_type = 'subscription'
+        """, (tg_id,))
+        manual = await cursor.fetchone()
+        cursor = await db.execute("""
+            SELECT COUNT(*) AS completed_count, COALESCE(SUM(amount), 0) AS total
+            FROM bonus_orders
+            WHERE tg_id = ? AND status = 'completed'
+        """, (tg_id,))
+        bonus = await cursor.fetchone()
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?", (tg_id,)
+        )
+        referrals = int((await cursor.fetchone())[0] or 0)
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM gift_orders WHERE buyer_tg_id = ? AND status IN ('paid', 'redeemed')",
+            (tg_id,)
+        )
+        gifts_bought = int((await cursor.fetchone())[0] or 0)
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM gift_orders WHERE redeemed_by = ?", (tg_id,)
+        )
+        gifts_received = int((await cursor.fetchone())[0] or 0)
+
+    bonus_balance = await get_bonus_balance(tg_id)
+    paid_count = int(payment["paid_count"] or 0) + int(manual["paid_count"] or 0)
+    paid_rubles = int(manual["total"] or 0) + int(payment["other_total"] or 0)
+    stars_total = int(payment["stars_total"] or 0)
+    bonus_count = int(bonus["completed_count"] or 0)
+    last_paid_dates = [
+        value for value in (payment["last_paid_at"], manual["last_paid_at"]) if value
+    ]
+    last_payment = format_date(max(last_paid_dates)) if last_paid_dates else "нет данных"
+    created_at = format_date(user["created_at"]) if user["created_at"] else "неизвестно"
+
     username = f"@{escape(user['username'])}" if user["username"] else "не указан"
     first_name = escape(user["first_name"] or "Без имени")
     sub_status = "🟢 Активна" if active else "🔴 Не активна"
@@ -5700,21 +5837,38 @@ async def render_admin_user(callback, tg_id):
         "🚫 Отключён" if enabled is False else "❔ Неизвестен"
     )
     body = (
-        "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ</b>\n"
-        " ━━━━━━━━━━━━━ \n"
+        "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ · PRO</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
         f"Имя: <b>{first_name}</b>\n"
         f"Username: {username}\n"
         f"Telegram ID: <code>{tg_id}</code>\n"
-        f"ID клиента (UUID): <code>{escape(str(client_uuid)) if client_uuid else 'не найден'}</code>\n"
-        f"Подписка: {sub_status}\n"
+        f"Регистрация: <b>{created_at}</b>\n\n"
+        "<b>📡 ПОДПИСКА И ДОСТУП</b>\n"
+        f"Статус: {sub_status}\n"
         f"Действует до: <b>{format_date(until) if until else 'Нет подписки'}</b>\n"
+        f"Осталось: <b>{remaining}</b>\n"
         f"Доступ в 3X-UI: {access_status}"
-        f"{xui_note}\n\n"
+        f"{xui_note}\n"
+        f"UUID: <code>{escape(str(client_uuid)) if client_uuid else 'не найден'}</code>\n\n"
+        "<b>💳 ПОКУПКИ И ОПЛАТЫ</b>\n"
+        f"Оплаченных заказов: <b>{paid_count}</b>\n"
+        f"Оплачено рублями: <b>{paid_rubles} ₽</b>\n"
+        f"Оплачено Stars: <b>{stars_total} ⭐</b>\n"
+        f"Покупок за бонусы: <b>{bonus_count}</b>\n"
+        f"Последняя оплата: <b>{last_payment}</b>\n"
+        f"Бонусный баланс: <b>{bonus_balance} ₽</b>\n\n"
+        "<b>🎁 АКТИВНОСТЬ И ПРИВИЛЕГИИ</b>\n"
+        f"Приглашено друзей: <b>{referrals}</b>\n"
+        f"Подарков куплено: <b>{gifts_bought}</b> · получено: <b>{gifts_received}</b>\n"
+        f"Пробный период: <b>{'Использован' if user['trial_used'] else 'Не использован'}</b>\n\n"
+        "<b>📶 СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
+        f"{activity_text}\n{traffic_text}\n\n"
         "Выбери действие:"
     )
     await callback.message.answer(
         body, reply_markup=admin_user_keyboard(tg_id, enabled), parse_mode="HTML"
     )
+
 
 
 @dp.callback_query(F.data == "admin_search")
