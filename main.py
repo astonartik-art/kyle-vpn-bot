@@ -14,6 +14,7 @@ import hashlib
 from urllib.parse import quote, urlencode
 
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from html import escape
 
 from aiogram import Bot, Dispatcher, F
@@ -838,10 +839,17 @@ async def activate_subscription(tg_id, days):
     return new_end
 
 
+MOSCOW_TZ = ZoneInfo("Europe/Moscow")
+
+
 def format_date(value):
+    """Форматирует сохранённые UTC-даты в едином часовом поясе Москвы."""
     try:
         dt = datetime.fromisoformat(value)
-        return dt.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+        # SQLite CURRENT_TIMESTAMP и старые записи хранят UTC без указания зоны.
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(MOSCOW_TZ).strftime("%d.%m.%Y %H:%M МСК")
     except (ValueError, TypeError):
         return "Неизвестно"
 
