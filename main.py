@@ -4215,7 +4215,7 @@ WHEEL_PAID_SPIN_PRICE = 10
 
 
 def wheel_menu_keyboard(free_available):
-    free_text = "🎡 Бесплатно" if free_available else "⏳ Бесплатно позже"
+    free_text = "🎡 Прокрутить"
     rows = [
         [
             InlineKeyboardButton(text=free_text, callback_data="wheel_spin_free" if free_available else "wheel_free_wait"),
