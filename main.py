@@ -980,28 +980,28 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
             update_payload
         )
 
-        if rotate_key:
-            # Confirm the panel actually stored the new UUID before issuing it to the user.
-            verified_result = await xui_request(
-                "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+        # Verify the panel stored both credentials and flow before returning
+        # a key, including on subscription refreshes.
+        verified_result = await xui_request(
+            "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+        )
+        verified_inbound = verified_result.get("obj") or {}
+        if isinstance(verified_inbound, list):
+            verified_inbound = verified_inbound[0] if verified_inbound else {}
+        verified_clients = _as_dict(verified_inbound.get("settings")).get("clients") or []
+        verified_client = next(
+            (item for item in verified_clients
+             if isinstance(item, dict) and item.get("email") == email),
+            None
+        )
+        if (
+            not verified_client
+            or str(verified_client.get("id")) != client_uuid
+            or (verified_client.get("flow") or "") != (client_flow or "")
+        ):
+            raise RuntimeError(
+                "3X-UI не подтвердил UUID и Flow подключения; ключ не выдан."
             )
-            verified_inbound = verified_result.get("obj") or {}
-            if isinstance(verified_inbound, list):
-                verified_inbound = verified_inbound[0] if verified_inbound else {}
-            verified_clients = _as_dict(verified_inbound.get("settings")).get("clients") or []
-            verified_client = next(
-                (item for item in verified_clients
-                 if isinstance(item, dict) and item.get("email") == email),
-                None
-            )
-            if (
-                not verified_client
-                or str(verified_client.get("id")) != client_uuid
-                or (verified_client.get("flow") or "") != (client_flow or "")
-            ):
-                raise RuntimeError(
-                    "3X-UI не подтвердил UUID и Flow нового подключения; ключ не выдан."
-                )
     else:
         client_uuid = str(uuid.uuid4())
         client_flow = XUI_FLOW
