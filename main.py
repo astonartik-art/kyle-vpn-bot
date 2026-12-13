@@ -1023,8 +1023,7 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
     if client_flow:
         query_params["flow"] = client_flow
     query = urlencode(query_params)
-    expiry_label = expiry.astimezone(timezone.utc).strftime("%d.%m.%Y")
-    profile_name = f"🇩🇪 Germany | KYLE VPN | До {expiry_label}"
+    profile_name = "🇩🇪 Germany | KYLE VPN"
     return (
         f"vless://{client_uuid}@{XUI_SERVER_ADDRESS}:{port}"
         f"?{query}#{quote(profile_name)}"
