@@ -4771,8 +4771,8 @@ async def connection(callback: CallbackQuery):
         await callback.message.edit_text(
             text,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
-                InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+                InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
             ]]),
             parse_mode="HTML"
         )
