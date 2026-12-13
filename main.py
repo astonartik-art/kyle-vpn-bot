@@ -5371,7 +5371,7 @@ def format_last_online(timestamp):
         if value < 100000000000:
             value *= 1000
         moment = datetime.fromtimestamp(value / 1000, tz=timezone.utc)
-        return moment.strftime("%d.%m.%Y %H:%M UTC")
+        return moment.astimezone(MOSCOW_TZ).strftime("%d.%m.%Y %H:%M МСК")
     except (TypeError, ValueError, OSError, OverflowError):
         return "нет данных"
 
@@ -5475,9 +5475,24 @@ async def get_monitoring_snapshot():
     async with aiosqlite.connect(DB_NAME) as db:
         db.row_factory = aiosqlite.Row
         cursor = await db.execute("""
-            SELECT tg_id, username, first_name, subscription_until
-            FROM users
-            ORDER BY created_at DESC
+            SELECT
+                u.tg_id, u.username, u.first_name, u.created_at, u.subscription_until,
+                (
+                    SELECT MAX(p.paid_at)
+                    FROM payments p
+                    WHERE p.tg_id = u.tg_id
+                      AND p.status = 'paid'
+                      AND p.order_type = 'subscription'
+                ) AS last_paid_at,
+                (
+                    SELECT MAX(m.confirmed_at)
+                    FROM manual_orders m
+                    WHERE m.tg_id = u.tg_id
+                      AND m.status = 'paid'
+                      AND m.order_type = 'subscription'
+                ) AS last_manual_paid_at
+            FROM users u
+            ORDER BY u.created_at DESC
         """)
         users = await cursor.fetchall()
 
@@ -5491,11 +5506,19 @@ async def get_monitoring_snapshot():
         down = int(stat.get("down") or 0)
         total_up += up
         total_down += down
+        paid_dates = [
+            value for value in (user["last_paid_at"], user["last_manual_paid_at"])
+            if value
+        ]
+        last_payment_at = max(paid_dates) if paid_dates else None
         rows.append({
             "tg_id": user["tg_id"],
             "name": user["first_name"] or "Пользователь",
             "username": user["username"],
             "email": email,
+            "created_at": user["created_at"],
+            "subscription_until": user["subscription_until"],
+            "last_payment_at": last_payment_at,
             "up": up,
             "down": down,
             "online": email in online_emails,
@@ -5536,8 +5559,9 @@ async def admin_monitor(callback: CallbackQuery):
         f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
         f"⬇️ Получено: <b>{format_traffic_bytes(total_down)}</b>",
         f"📊 Всего трафика: <b>{format_traffic_bytes(total_up + total_down)}</b>",
+        f"📅 Дата отчёта: <b>{datetime.now(MOSCOW_TZ).strftime('%d.%m.%Y %H:%M МСК')}</b>",
         "",
-        "<b>Пользователи по трафику:</b>"
+        "<b>КЛИЕНТСКАЯ АНАЛИТИКА · ПО ТРАФИКУ</b>"
     ]
 
     if not rows:
@@ -5552,12 +5576,38 @@ async def admin_monitor(callback: CallbackQuery):
             else:
                 last_text = format_last_online(item["last_online"])
             traffic = format_traffic_bytes(item["up"] + item["down"])
+            until = item["subscription_until"]
+            expiry_text = "не указано"
+            remaining_text = "нет активного периода"
+            if until:
+                try:
+                    expiry_dt = datetime.fromisoformat(until)
+                    if expiry_dt.tzinfo is None:
+                        expiry_dt = expiry_dt.replace(tzinfo=timezone.utc)
+                    expiry_text = format_date(until)
+                    seconds_left = (expiry_dt - datetime.now(timezone.utc)).total_seconds()
+                    if seconds_left > 0:
+                        days_left = int((seconds_left + 86399) // 86400)
+                        remaining_text = f"{days_left} дн. осталось"
+                    else:
+                        remaining_text = "срок истёк"
+                except (TypeError, ValueError):
+                    expiry_text = "дата не распознана"
+            period_start = (
+                format_date(item["last_payment_at"])
+                if item["last_payment_at"] else "нет данных об оплате"
+            )
             lines.append(
                 f"\n<b>{name}</b>{username}\n"
-                f"ID: <code>{item['tg_id']}</code> · {status}\n"
-                f"⬆️ {format_traffic_bytes(item['up'])}  "
-                f"⬇️ {format_traffic_bytes(item['down'])}\n"
-                f"Всего: <b>{traffic}</b> · Был: {last_text}"
+                f"🆔 ID: <code>{item['tg_id']}</code> · {status}\n"
+                f"📅 Регистрация: {format_date(item['created_at'])}\n"
+                f"🧾 Последнее продление: {period_start}\n"
+                f"📡 Подписка до: <b>{expiry_text}</b>\n"
+                f"⏳ Период: {remaining_text}\n"
+                f"⬆️ Отправлено: {format_traffic_bytes(item['up'])}\n"
+                f"⬇️ Получено: {format_traffic_bytes(item['down'])}\n"
+                f"📊 Всего трафика: <b>{traffic}</b>\n"
+                f"🕒 Последняя активность: {last_text}"
             )
             if not item["has_stats"]:
                 lines.append("⚠️ Счётчики трафика пока не найдены.")
