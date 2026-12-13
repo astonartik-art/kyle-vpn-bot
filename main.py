@@ -4933,6 +4933,12 @@ async def admin_panel(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
         await message.answer("⛔ Эта команда доступна только администратору.")
         return
+    # Удаляем сообщение с командой, чтобы оно не оставалось в чате.
+    try:
+        await message.delete()
+    except Exception:
+        pass
+
     await message.answer(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
         " ━━━━━━━━━━━━━ \n"
