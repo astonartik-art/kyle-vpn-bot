@@ -1217,10 +1217,13 @@ async def start(message: Message):
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                    InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
-                    InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
-                ]]),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [
+                        InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
+                        InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+                    ],
+                    [InlineKeyboardButton(text="🎁 Подарки", callback_data="gifts_bonus")]
+                ]),
                 parse_mode="HTML"
             )
             await remember_bot_message(message.chat.id, gift_notice.message_id)
@@ -2214,6 +2217,14 @@ async def show_referral(event):
 @dp.callback_query(F.data == "gifts_bonus")
 async def gifts_bonus(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
+    await cleanup_previous_bot_messages(
+        callback.message.chat.id,
+        exclude_message_id=callback.message.message_id
+    )
+    await remember_bot_message(
+        callback.message.chat.id,
+        callback.message.message_id
+    )
     keyboard = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🧪 Пробник", callback_data="trial"),
