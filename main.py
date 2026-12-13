@@ -1651,13 +1651,17 @@ async def admin_give_bonus(message: Message):
         await message.answer("⚠️ Не удалось начислить бонусы. Проверь логи Railway.")
         return
 
-    await message.answer(
+    confirmation = await message.answer(
         "✅ <b>Бонусы клиенту начислены!</b>\n"
         f"👤 Telegram ID: <code>{target_id}</code>\n"
         f"➕ Начислено: <b>+{amount} ₽</b>\n"
         f"💰 Новый баланс: <b>{new_balance} ₽</b>",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+        ]),
         parse_mode="HTML"
     )
+    await remember_bot_message(message.chat.id, confirmation.message_id)
     try:
         await bot.send_message(
             target_id,
