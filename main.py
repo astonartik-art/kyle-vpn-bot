@@ -5795,7 +5795,7 @@ async def render_admin_user(callback, tg_id):
             SELECT COUNT(*) AS paid_count, COALESCE(SUM(amount), 0) AS total,
                    MAX(confirmed_at) AS last_paid_at
             FROM manual_orders
-            WHERE tg_id = ? AND status = 'paid' AND order_type = 'subscription'
+            WHERE tg_id = ? AND status = 'paid'
         """, (tg_id,))
         manual = await cursor.fetchone()
         cursor = await db.execute("""
@@ -5809,7 +5809,7 @@ async def render_admin_user(callback, tg_id):
         )
         referrals = int((await cursor.fetchone())[0] or 0)
         cursor = await db.execute(
-            "SELECT COUNT(*) FROM gift_orders WHERE buyer_tg_id = ? AND status IN ('paid', 'redeemed')",
+            "SELECT COUNT(*) FROM gift_orders WHERE buyer_tg_id = ? AND status IN ('available', 'redeeming', 'redeemed', 'expired')",
             (tg_id,)
         )
         gifts_bought = int((await cursor.fetchone())[0] or 0)
