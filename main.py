@@ -3954,6 +3954,10 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
         f"Тариф: <b>{tariff['name']}</b> · {tariff['price']} ₽\n"
         f"Подписка до: <b>{format_date(end.isoformat())}</b>\n"
         "VPN-подключение создано и отправлено клиенту.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🛠 В админ-панель", callback_data="admin_home")],
+            [InlineKeyboardButton(text="📋 К заявкам", callback_data="admin_orders")]
+        ]),
         parse_mode="HTML"
     )
     await callback.answer("Оплата подтверждена, VPN выдан.")
