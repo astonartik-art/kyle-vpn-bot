@@ -1212,14 +1212,18 @@ async def start(message: Message):
             gift = await cursor.fetchone()
         if gift and gift[1] == "available":
             tariff = TARIFFS.get(gift[0], {})
-            await message.answer(
+            gift_notice = await message.answer(
                 "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
-                reply_markup=ReplyKeyboardRemove(),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                    InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
+                    InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+                ]]),
                 parse_mode="HTML"
             )
+            await remember_bot_message(message.chat.id, gift_notice.message_id)
             return
 
     if message.text == "▶️ Start":
@@ -3026,14 +3030,14 @@ async def gift_redeem(callback: CallbackQuery):
         " ━━━━━━━━━━━━━ \n"
         f"📦 Подписка: <b>{tariff['name']}</b>\n"
         f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-        "Нажми кнопку ниже, чтобы добавить VPN в Happ.",
-        reply_markup=navigation_menu(extra_rows=(
-            [[happ_import_button(vpn_link)]] if vpn_link else []
-        ) + [[
-            InlineKeyboardButton(text="👤 Личный кабинет", callback_data="profile")
+        "Нажми кнопку ниже, чтобы открыть подключение и добавить VPN в Happ, V2Ray, INCY или HitWave.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
+            InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
         ]]),
         parse_mode="HTML"
     )
+    await remember_bot_message(callback.message.chat.id, callback.message.message_id)
     try:
         await bot.send_message(
             gift["buyer_tg_id"],
@@ -4772,11 +4776,20 @@ async def connection(callback: CallbackQuery):
                 "Выбери тариф или активируй пробный период."
             )
 
+        await cleanup_previous_bot_messages(
+            callback.message.chat.id,
+            exclude_message_id=callback.message.message_id
+        )
+        await remember_bot_message(
+            callback.message.chat.id,
+            callback.message.message_id
+        )
         await callback.message.edit_text(
             text,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
-            ]),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
+                InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
+            ]]),
             parse_mode="HTML"
         )
     except Exception as exc:
