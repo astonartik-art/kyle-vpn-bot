@@ -1086,8 +1086,18 @@ async def cleanup_previous_bot_messages(chat_id):
     return deleted
 
 async def cleanup_after_callback(handler, event, data):
-    """Keep only the screen produced by the latest button press."""
+    """Keep admin navigation to one active screen without affecting user menus."""
     callback = event
+    callback_data = str(getattr(callback, "data", "") or "")
+    # Ограничиваем очистку только кнопками админ-панели.
+    # Обычная навигация пользователей не затрагивается.
+    if (
+        not ADMIN_ID
+        or str(getattr(getattr(callback, "from_user", None), "id", "")) != ADMIN_ID
+        or not (callback_data.startswith("admin_") or callback_data == "home")
+    ):
+        return await handler(event, data)
+
     chat_id = getattr(getattr(callback, "message", None), "chat", None)
     message_id = getattr(getattr(callback, "message", None), "message_id", None)
     if chat_id is None or message_id is None:
