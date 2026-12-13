@@ -6006,7 +6006,7 @@ async def reset_user_command(message: Message):
     parts = (message.text or "").split()
     if len(parts) != 2:
         await message.answer(
-            "Формат: /resetuser TELEGRAM_ID\\nПример: /resetuser 123456789",
+            "Формат: /resetuser TELEGRAM_ID\nПример: /resetuser 123456789",
             reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
         )
         return
@@ -6023,12 +6023,12 @@ async def reset_user_command(message: Message):
         InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
     ]]
     await message.answer(
-        "⚠️ <b>СБРОС ПОЛЬЗОВАТЕЛЯ ДО НОВИЧКА</b>\\n\\n"
-        f"Telegram ID: <code>{tg_id}</code>\\n\\n"
+        "⚠️ <b>СБРОС ПОЛЬЗОВАТЕЛЯ ДО НОВИЧКА</b>\n\n"
+        f"Telegram ID: <code>{tg_id}</code>\n\n"
         "Будут сброшены подписка и пробник, бонусный баланс и история бонусов, "
-        "промокоды пользователя, ежедневные бонусы, колесо удачи и реферальная привязка.\\n\\n"
+        "промокоды пользователя, ежедневные бонусы, колесо удачи и реферальная привязка.\n\n"
         "Оплаты, подтверждённые заказы и подарочные операции останутся в финансовом архиве. "
-        "Перед сбросом текущие данные сохранятся в закрытом журнале аудита.\\n\\n"
+        "Перед сбросом текущие данные сохранятся в закрытом журнале аудита.\n\n"
         "<b>Действие необратимо из интерфейса.</b> Подтверди сброс.",
         reply_markup=navigation_menu(
             back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
@@ -6052,10 +6052,10 @@ async def admin_reset_confirm(callback: CallbackQuery):
         InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
     ]]
     await callback.message.answer(
-        "⚠️ <b>СБРОС ДО НОВИЧКА</b>\\n\\n"
-        f"Пользователь <code>{tg_id}</code>.\\n"
+        "⚠️ <b>СБРОС ДО НОВИЧКА</b>\n\n"
+        f"Пользователь <code>{tg_id}</code>.\n"
         "Подписка будет отключена в 3X-UI, пробник и бонусный прогресс обнулятся. "
-        "Финансовые платежи и заказы сохранятся. Снимок прежнего состояния попадёт в журнал аудита.\\n\\n"
+        "Финансовые платежи и заказы сохранятся. Снимок прежнего состояния попадёт в журнал аудита.\n\n"
         "Подтвердить?",
         reply_markup=navigation_menu(
             back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
@@ -6088,13 +6088,13 @@ async def admin_reset_apply(callback: CallbackQuery):
 
     await callback.answer("Пользователь сброшен до новичка.")
     await callback.message.answer(
-        "🆕 <b>ПОЛЬЗОВАТЕЛЬ СБРОШЕН ДО НОВИЧКА</b>\\n"
-        f"Telegram ID: <code>{tg_id}</code>\\n"
-        f"Клиент 3X-UI: {'отключён и срок обнулён' if client_found else 'не найден'}\\n"
-        "Пробник: доступен заново\\n"
-        "Бонусный баланс: 0 ₽\\n"
-        "Пользовательская статистика: сброшена\\n"
-        "Финансовые записи: сохранены в истории\\n"
+        "🆕 <b>ПОЛЬЗОВАТЕЛЬ СБРОШЕН ДО НОВИЧКА</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён и срок обнулён' if client_found else 'не найден'}\n"
+        "Пробник: доступен заново\n"
+        "Бонусный баланс: 0 ₽\n"
+        "Пользовательская статистика: сброшена\n"
+        "Финансовые записи: сохранены в истории\n"
         "Архив прежнего состояния: сохранён.",
         reply_markup=navigation_menu(
             back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
