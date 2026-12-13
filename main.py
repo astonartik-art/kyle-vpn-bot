@@ -1271,7 +1271,7 @@ async def information_menu(callback: CallbackQuery):
     await callback.answer()
 
 
-@dp.callback_query(F.data == "home")
+@dp.callback_query(F.data.in_({"home", "home_gift_success"}))
 async def home(callback: CallbackQuery):
     await clear_renewal_authorization(callback.from_user.id)
     # Удаляем предыдущие сообщения бота в чате, оставляя текущий экран,
@@ -1284,8 +1284,12 @@ async def home(callback: CallbackQuery):
         callback.message.chat.id,
         callback.message.message_id
     )
+    welcome_text = main_menu_text()
+    if callback.data == "home_gift_success":
+        welcome_text += "\n\n🎁 <b>Вы успешно активировали подарок!</b>"
+
     await callback.message.edit_text(
-        main_menu_text(),
+        welcome_text,
         reply_markup=main_menu(),
         parse_mode="HTML"
     )
@@ -2989,7 +2993,7 @@ async def gift_redeem(callback: CallbackQuery):
         f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
         "Нажми кнопку ниже, чтобы открыть подключение и добавить VPN в Happ, V2Ray, INCY или HitWave.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home_gift_success"),
             InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
         ]]),
         parse_mode="HTML"
