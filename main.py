@@ -4168,8 +4168,10 @@ async def successful_payment(message: Message):
         print(f"VPN link generation failed after payment for {message.from_user.id}: {str(exc)[:200]}")
         vpn_link, vpn_error = None, "Подписка активирована, но ссылку подключения не удалось получить. Открой профиль или обратись в поддержку."
     vpn_details = (
-        "\n\nНажми кнопку ниже, чтобы добавить VPN в Happ."
-        if vpn_link else f"\n⚠️ {vpn_error}"
+        "\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
+        f"<code>{escape(vpn_link)}</code>\n"
+        "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+        if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку подключения')}"
     )
 
     paid_label = (
