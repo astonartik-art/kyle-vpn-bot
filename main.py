@@ -4933,11 +4933,13 @@ async def admin_panel(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
         await message.answer("⛔ Эта команда доступна только администратору.")
         return
-    # Удаляем сообщение с командой, чтобы оно не оставалось в чате.
+    # Сначала очищаем все ранее отправленные ботом сообщения в этом чате,
+    # затем удаляем команду и показываем только одну актуальную панель.
+    await cleanup_previous_bot_messages(message.chat.id)
     try:
         await message.delete()
-    except Exception:
-        pass
+    except Exception as exc:
+        print(f"Admin command cleanup skipped: {str(exc)[:120]}")
 
     await message.answer(
         "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
