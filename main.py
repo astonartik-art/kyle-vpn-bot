@@ -1236,17 +1236,19 @@ def apply_winter_theme_to_method(method):
     # every inline and reply keyboard the same seasonal visual language.
     markup = None if method_name == "SendInvoice" else getattr(method, "reply_markup", None)
     if markup is not None:
-        for rows_name in ("inline_keyboard", "keyboard"):
-            rows = getattr(markup, rows_name, None) or []
-            for row in rows:
-                for button in row:
-                    label = getattr(button, "text", None)
-                    if isinstance(label, str) and label and not label.startswith(("✧ ", "🎄 ")):
-                        if len(label) <= 58:
-                            try:
-                                button.text = "✧ " + label
-                            except (AttributeError, TypeError, ValueError):
-                                pass
+        # Keep reply-keyboard labels unchanged: handlers rely on their exact
+        # text ("▶️ Start", "🆘 Поддержка"). Inline buttons use callback_data
+        # and can safely receive the seasonal marker.
+        rows = getattr(markup, "inline_keyboard", None) or []
+        for row in rows:
+            for button in row:
+                label = getattr(button, "text", None)
+                if isinstance(label, str) and label and not label.startswith(("✧ ", "🎄 ")):
+                    if len(label) <= 58:
+                        try:
+                            button.text = "✧ " + label
+                        except (AttributeError, TypeError, ValueError):
+                            pass
 
     # Keep payment data untouched; only add a seasonal touch to invoice copy.
     if method_name == "SendInvoice":
