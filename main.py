@@ -6513,7 +6513,7 @@ async def happ_subscription(request):
         content_type="text/plain",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",
-            "profile-title": "KYLE VPN | Подписка",
+            "profile-title": "KYLE VPN | Premium",
         }
     )
 
