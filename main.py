@@ -14,7 +14,6 @@ import hashlib
 from urllib.parse import quote, urlencode
 
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 from html import escape
 
 from aiogram import Bot, Dispatcher, F
@@ -839,7 +838,7 @@ async def activate_subscription(tg_id, days):
     return new_end
 
 
-MOSCOW_TZ = ZoneInfo("Europe/Moscow")
+MOSCOW_TZ = timezone(timedelta(hours=3), "МСК")
 
 
 def format_date(value):
