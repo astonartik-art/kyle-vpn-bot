@@ -1663,14 +1663,19 @@ async def admin_give_bonus(message: Message):
     )
     await remember_bot_message(message.chat.id, confirmation.message_id)
     try:
-        await bot.send_message(
+        bonus_notice = await bot.send_message(
             target_id,
             "🎁 <b>Тебе начислены бонусные рубли KYLE VPN!</b>\n"
             f"➕ Начислено: <b>+{amount} ₽</b>\n"
             f"💰 Твой бонусный баланс: <b>{new_balance} ₽</b>\n\n"
             "Бонусы можно использовать при покупке VPN-подписки.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
+                InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+            ]]),
             parse_mode="HTML"
         )
+        await remember_bot_message(target_id, bonus_notice.message_id)
     except Exception as exc:
         print(f"Could not notify bonus recipient {target_id}: {str(exc)[:200]}")
 
