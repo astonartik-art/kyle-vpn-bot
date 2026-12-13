@@ -846,8 +846,12 @@ async def make_gift_link(code):
 
 
 def gift_share_keyboard(link):
+    share_url = "https://t.me/share/url?" + urlencode({
+        "url": link,
+        "text": "Тебе подарок от KYLE VPN!"
+    })
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="📤 Отправить подарок другу", url=f"https://t.me/share/url?url={quote(link, safe='')}&text=Тебе подарок от KYLE VPN!")],
+        [InlineKeyboardButton(text="📤 Отправить подарок другу", url=share_url)],
         [InlineKeyboardButton(text="⬅️ Подарки и бонусы", callback_data="gifts_bonus")]
     ])
 
@@ -1218,6 +1222,7 @@ async def start(message: Message):
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
                 "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")],
                     [
                         InlineKeyboardButton(text="🏠 Главное меню", callback_data="home"),
                         InlineKeyboardButton(text="🌐 Подключение", callback_data="connection")
@@ -4761,6 +4766,27 @@ async def connection(callback: CallbackQuery):
             except (ValueError, TypeError):
                 active = False
 
+        # Показываем, сколько оплаченного подарочного срока уже активировано.
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute(
+                "SELECT tariff_key FROM gift_orders WHERE redeemed_by = ? AND status = 'redeemed'",
+                (callback.from_user.id,)
+            )
+            redeemed_gifts = await cursor.fetchall()
+        gifted_days = sum(
+            int(TARIFFS.get(row[0], {}).get("days", 0))
+            for row in redeemed_gifts
+        )
+        gifted_months = gifted_days // 30
+        gifted_remainder = gifted_days % 30
+        gift_period_text = ""
+        if gifted_days:
+            gift_period_text = (
+                f"🎁 Подарочные месяцы: <b>{gifted_months} мес."
+                + (f" + {gifted_remainder} дн." if gifted_remainder else "")
+                + "</b>\n"
+            )
+
         vpn_link = None
         if active:
             vpn_link, vpn_error = await vpn_link_or_error(
@@ -4776,7 +4802,8 @@ async def connection(callback: CallbackQuery):
                 " ━━━━━━━━━━━━━ \n"
                 "🟢 Подписка активна.\n"
                 f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
-                "📱 Лимит: до 3 одновременных IP-подключений."
+                + gift_period_text
+                + "📱 Лимит: до 3 одновременных IP-подключений."
                 + vpn_details
             )
         else:
