@@ -3939,7 +3939,7 @@ async def admin_confirm_manual_order(callback: CallbackQuery):
             " ━━━━━━━━━━━━━ \n"
             f"📦 Тариф: <b>{tariff['name']}</b>\n"
             f"📅 Действует до: <b>{format_date(end.isoformat())}</b>\n\n"
-            "Нажми кнопку ниже, чтобы добавить VPN в Happ. Приятного пользования! 🚀",
+            "Нажми кнопку ниже, чтобы открыть подключение и добавить его в Happ, V2Ray, INCY или HitWave. Приятного пользования! 🚀",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]]),
             parse_mode="HTML",
             message_effect_id="5046509860389126442"
