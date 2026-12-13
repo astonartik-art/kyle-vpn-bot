@@ -6550,9 +6550,9 @@ async def app_import_redirect(request):
         raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
 
     if app_key == "incy":
-        # Preserve the previously working INCY app-opening scheme.
-        import_payload = quote(vpn_link, safe=":/?&=@+")
-        target_url = f"incy://add/{import_payload}"
+        # INCY expects the VLESS URI directly after incy://add/.
+        # Preserve its original query and fragment instead of re-encoding them.
+        target_url = f"incy://add/{vpn_link}"
         app_name = "INCY"
         open_action = f'<a class="open-app" href="{escape(target_url, quote=True)}">🔗 Открыть INCY</a>'
         auto_open_script = ""
