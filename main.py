@@ -497,7 +497,8 @@ async def register_user(user, referrer_id=None):
         referrer_exists = False
 
         if referrer_id and referrer_id != user.id:
-            cursor = await db.execute(                "SELECT tg_id FROM users WHERE tg_id = ?",
+            cursor = await db.execute(
+                "SELECT tg_id FROM users WHERE tg_id = ?",
                 (referrer_id,)
             )
             referrer_exists = await cursor.fetchone() is not None
@@ -996,7 +997,8 @@ def happ_import_button(vpn_link):
 
 def main_menu_with_happ(vpn_link):
     markup = main_menu()
-    markup.inline_keyboard.insert(0, [happ_import_button(vpn_link)])    return markup
+    markup.inline_keyboard.insert(0, [happ_import_button(vpn_link)])
+    return markup
 
 
 XUI_BASE_URL = (os.getenv("XUI_BASE_URL") or "").rstrip("/")
@@ -1495,7 +1497,8 @@ async def admin_bonus_audit(message: Message):
             "Формат: <code>/bonus_audit TELEGRAM_ID</code>\n"
             "Команда покажет баланс, сумму операций и незавершённые заказы.",
             parse_mode="HTML"
-        )        return
+        )
+        return
     try:
         target_id = int(parts[1])
         if target_id <= 0:
@@ -1997,6 +2000,7 @@ async def list_promos(message: Message):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+
 @dp.message(Command("promorevoke"))
 async def revoke_promo_days(message: Message):
     if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
@@ -2493,7 +2497,8 @@ async def gift_buy(callback: CallbackQuery):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [
                 InlineKeyboardButton(text=f"⭐ Stars · {tariff['stars']}", callback_data=f"gift_stars_buy_{key}"),
-                InlineKeyboardButton(text=f"💰 Бонусы · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")            ],
+                InlineKeyboardButton(text=f"💰 Бонусы · {tariff['price']} ₽", callback_data=f"gift_bonus_buy_{key}")
+            ],
             [
                 InlineKeyboardButton(text="⬅️ Тарифы", callback_data="gift_shop"),
                 InlineKeyboardButton(text="💳 Оплата", callback_data=f"gift_regular_buy_{key}")
@@ -2992,7 +2997,8 @@ async def gift_redeem(callback: CallbackQuery):
             if cursor.rowcount != 1:
                 await db.rollback()
                 raise RuntimeError("Статус подарка изменился во время активации")
-            await db.execute(                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
+            await db.execute(
+                "UPDATE users SET subscription_until = ? WHERE tg_id = ?",
                 (end.isoformat(), callback.from_user.id)
             )
             await db.commit()
@@ -3491,7 +3497,8 @@ async def bonus_confirm(callback: CallbackQuery):
                 InlineKeyboardButton(text="❌ Нет, отмена", callback_data=f"buy_{key}")
             ]]),
             parse_mode="HTML"
-        )        return
+        )
+        return
 
     try:
         target_user = await get_user(callback.from_user.id)
@@ -3990,7 +3997,8 @@ async def successful_payment(message: Message):
     charge_id = payment_info.telegram_payment_charge_id
     now = datetime.now(timezone.utc)
 
-    referral_purchase_reward = None    async with aiosqlite.connect(DB_NAME) as db:
+    referral_purchase_reward = None
+    async with aiosqlite.connect(DB_NAME) as db:
         db.row_factory = aiosqlite.Row
         await db.execute("BEGIN IMMEDIATE")
 
@@ -4490,3 +4498,1878 @@ async def profile(event):
                 f"\n⬇️ Получено: {format_traffic_bytes(own['down'])}"
             )
             if own["online"]:
+                activity_text = "\n📡 Статус соединения: 🟢 Сейчас онлайн"
+            else:
+                activity_text = (
+                    "\n📡 Статус соединения: ⚪ Не в сети"
+                    f"\n🕓 Последняя активность: {format_last_online(own['last_online'])}"
+                )
+    except Exception as exc:
+        print(f"Profile monitoring lookup failed for {event.from_user.id}: {str(exc)[:180]}")
+
+    access_note = ""
+    if int(user["vpn_disabled"] or 0):
+        access_note = "\n🚫 VPN-доступ отключён администратором"
+
+    subscription_label = (
+        "🟢 <b>ДОСТУП АКТИВЕН</b>" if active
+        else "⚪ <b>НЕТ АКТИВНОЙ ПОДПИСКИ</b>"
+    )
+    connection_label = (
+        "🟢 В сети" if "🟢 Сейчас онлайн" in activity_text
+        else "⚪ Не в сети" if "⚪ Не в сети" in activity_text
+        else "⚪ Нет данных"
+    )
+    text = (
+        "👤 <b>𝐊𝐘𝐋𝐄 𝐕𝐏𝐍</b>\n"
+        "<b>PERSONAL ACCOUNT</b> ✦\n\n"
+        f"Рады видеть, <b>{escape(user['first_name'] or 'Пользователь')}</b>!\n"
+        f"<code>ID {event.from_user.id}</code>\n\n"
+        "🏆 <b>ТВОЙ ПЕРСОНАЛЬНЫЙ УРОВЕНЬ</b>\n"
+        f"{rank_text}\n\n"
+        "📡 <b>СТАТУС ПОДПИСКИ</b>\n"
+        f"{subscription_label}\n"
+        f"{'Действует до: <b>' + format_date(subscription) + '</b>' if active else 'Выбери тариф, чтобы открыть доступ.'}"
+        f"{days_left_text}\n\n"
+        "💎 <b>БОНУСНЫЙ СЧЁТ</b>\n"
+        f"<b>{bonus_balance} ₽</b>"
+        f"{access_note}\n\n"
+        "📊 <b>СЕТЕВАЯ АКТИВНОСТЬ</b>\n"
+        f"Подключение: <b>{connection_label}</b>"
+        f"{traffic_text}"
+        f"{activity_text if 'Последняя активность' in activity_text else ''}\n\n"
+        "🎁 <b>ТВОИ ПРИВИЛЕГИИ</b>\n"
+        f"Пробный период: <b>{'Уже использован' if user['trial_used'] else 'Можно активировать'}</b>\n"
+        f"Друзей приглашено: <b>{await referral_count(event.from_user.id)}</b>"
+    )
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
+            InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
+        ],
+        [
+            InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
+            InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
+        ]
+    ])
+    if isinstance(event, Message):
+        await event.answer(text, reply_markup=keyboard, parse_mode="HTML")
+    else:
+        await event.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "payment_history")
+async def payment_history(callback: CallbackQuery):
+    user_id = callback.from_user.id
+    items = []
+
+    status_labels = {
+        "paid": "✅ Оплачен",
+        "pending": "🕓 Ожидает оплаты",
+        "awaiting_payment": "🕓 Ожидает перевод",
+        "payment_reported": "🔎 Проверяется",
+        "processing": "⚙️ Обрабатывается",
+        "failed": "❌ Не выполнен",
+        "rejected": "❌ Отменено",
+        "cancelled": "❌ Отменено",
+    }
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        # Telegram Stars: сумма хранится в звёздах, не в рублях.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, currency, status, created_at, paid_at "
+            "FROM payments WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, currency, status, created_at, paid_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": paid_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ⭐" if currency == "XTR" else f"{int(amount or 0)} ₽",
+                "method": "Telegram Stars ⭐" if currency == "XTR" else "Онлайн-оплата",
+                "status": status_labels.get(status, status),
+            })
+
+        # Переводы: показываем и оплаченные, и ожидающие проверки заявки.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, status, created_at, confirmed_at, order_type "
+            "FROM manual_orders WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, status, created_at, confirmed_at, order_type in await cursor.fetchall():
+            if order_type != "subscription":
+                continue
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": confirmed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Переводом 💳",
+                "status": status_labels.get(status, status),
+            })
+
+        # Покупки за бонусы учитываются отдельно от обычных платежей.
+        cursor = await db.execute(
+            "SELECT tariff_key, amount, status, created_at, completed_at "
+            "FROM bonus_orders WHERE tg_id = ?",
+            (user_id,)
+        )
+        for tariff_key, amount, status, created_at, completed_at in await cursor.fetchall():
+            tariff = TARIFFS.get(str(tariff_key), {})
+            items.append({
+                "date": completed_at or created_at,
+                "name": tariff.get("name", "Тариф " + str(tariff_key)),
+                "amount": f"{int(amount or 0)} ₽",
+                "method": "Бонусный баланс 💰",
+                "status": status_labels.get(status, status),
+            })
+
+    items.sort(key=lambda item: item["date"] or "", reverse=True)
+    lines = ["📜 <b>ИСТОРИЯ ПОКУПОК KYLE VPN</b>", " ━━━━━━━━━━━━━ "]
+    if not items:
+        lines.append("Покупок пока нет. Самое время выбрать свой тариф! 🚀")
+    else:
+        for index, item in enumerate(items[:10], 1):
+            lines.append(
+                f"\n<b>{index}. {escape(item['name'])}</b>\n"
+                f"💳 Сумма: <b>{escape(item['amount'])}</b>\n"
+                f"🧾 Способ: {escape(item['method'])}\n"
+                f"📌 Статус: {escape(item['status'])}\n"
+                f"📅 Дата: {format_date(item['date'])}"
+            )
+        if len(items) > 10:
+            lines.append(f"\nПоказаны последние 10 из {len(items)} заказов.")
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(back_callback="profile"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "bonus_history")
+async def bonus_history(callback: CallbackQuery):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (callback.from_user.id,)
+        )
+        rows = await cursor.fetchall()
+
+    balance = await get_bonus_balance(callback.from_user.id)
+    lines = [
+        "💰 <b>ИСТОРИЯ БОНУСНОГО БАЛАНСА</b>",
+        " ━━━━━━━━━━━━━ ",
+        f"Текущий баланс: <b>{balance} ₽</b>",
+    ]
+    if not rows:
+        lines.append("\nОпераций пока нет.")
+    else:
+        for amount, reason, created_at in rows:
+            sign = "+" if amount > 0 else ""
+            lines.append(
+                f"\n• <b>{sign}{amount} ₽</b> — {escape(reason)}"
+                f"\n  📅 {format_date(created_at)}"
+            )
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(back_callback="profile"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+async def referral_count(tg_id):
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (tg_id,)
+        )
+        return (await cursor.fetchone())[0]
+
+@dp.callback_query(F.data == "connection")
+async def connection(callback: CallbackQuery):
+    # Сразу убираем индикатор ожидания Telegram, не дожидаясь ответа VPN-панели.
+    await callback.answer("Загружаю подключения…")
+    try:
+        user = await get_user(callback.from_user.id)
+        subscription = user["subscription_until"] if user else None
+        active = False
+        expiry = None
+
+        if subscription:
+            try:
+                expiry = datetime.fromisoformat(subscription)
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=timezone.utc)
+                active = expiry > datetime.now(timezone.utc)
+            except (ValueError, TypeError):
+                active = False
+
+        vpn_link = None
+        if active:
+            vpn_link, vpn_error = await vpn_link_or_error(
+                callback.from_user.id, expiry
+            )
+            vpn_details = (
+                f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
+                "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+                if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
+            )
+            text = (
+                "🌐 <b>ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🟢 Подписка активна.\n"
+                f"📅 Действует до: <b>{format_date(subscription)}</b>\n"
+                "📱 Лимит: до 3 одновременных IP-подключений."
+                + vpn_details
+            )
+        else:
+            text = (
+                "🌍 <b>МОИ ПОДКЛЮЧЕНИЯ</b>\n"
+                " ━━━━━━━━━━━━━ \n"
+                "🔴 Активной подписки пока нет.\n\n"
+                "Выбери тариф или активируй пробный период."
+            )
+
+        await callback.message.edit_text(
+            text,
+            reply_markup=navigation_menu(),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Connection menu failed for {callback.from_user.id}: {str(exc)[:300]}")
+        try:
+            await callback.message.answer(
+                "⚠️ Не удалось открыть раздел подключений. Попробуй ещё раз или напиши в поддержку.",
+                reply_markup=navigation_menu()
+            )
+        except Exception as send_exc:
+            print(f"Connection fallback failed: {str(send_exc)[:200]}")
+
+
+def support_menu_content():
+    text = (
+        "🛟 <b>ЦЕНТР ПОДДЕРЖКИ KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Если возникли вопросы по оплате, подписке или подключению VPN — "
+        "мы поможем разобраться.\n\n"
+        "💬 <b>Связь с администратором:</b> @denisabi\n"
+        "Нажми кнопку ниже, чтобы открыть личный чат и написать нам."
+    )
+    keyboard = navigation_menu(extra_rows=[
+        [InlineKeyboardButton(text="💬 Написать @denisabi", url="https://t.me/denisabi")]
+    ])
+    return text, keyboard
+
+
+@dp.message(Command("help"))
+@dp.message(F.text.in_({"🆘 Поддержка", "Поддержка"}))
+async def help_message_handler(message: Message):
+    text, keyboard = support_menu_content()
+    await message.answer(text, reply_markup=keyboard, parse_mode="HTML")
+
+
+@dp.callback_query(F.data == "help")
+async def help_callback_handler(callback: CallbackQuery):
+    # Acknowledge immediately so Telegram does not keep the button in loading state.
+    await callback.answer()
+    text, keyboard = support_menu_content()
+    try:
+        await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+    except Exception as exc:
+        print(f"Support menu edit failed for {callback.from_user.id}: {str(exc)[:240]}")
+        await callback.message.answer(text, reply_markup=keyboard, parse_mode="HTML")
+
+
+@dp.callback_query(F.data.startswith("support_cat_"))
+async def support_category_handler(callback: CallbackQuery):
+    # Ignore stale category buttons while support is temporarily disabled.
+    await callback.message.edit_text(
+        main_menu_text(),
+        reply_markup=main_menu(),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+    return
+
+    categories = {
+        "support_cat_connection": ("🔌 <b>КАТЕГОРИЯ: ПОДКЛЮЧЕНИЕ</b>", "Расскажи, на каком устройстве используешь VPN и что происходит при подключении."),
+        "support_cat_payment": ("💳 <b>КАТЕГОРИЯ: ОПЛАТА</b>", "Укажи способ оплаты и номер заявки, если он есть. Не отправляй данные банковской карты."),
+        "support_cat_subscription": ("📅 <b>КАТЕГОРИЯ: ПОДПИСКА</b>", "Опиши, что случилось с подпиской. Если есть номер заказа, приложи его."),
+        "support_cat_gifts": ("🎁 <b>КАТЕГОРИЯ: ПОДАРКИ И БОНУСЫ</b>", "Расскажи, что не получилось с подарком, бонусами или промокодом."),
+        "support_cat_other": ("👨‍💻 <b>КАТЕГОРИЯ: ДРУГОЙ ВОПРОС</b>", "Кратко опиши свой вопрос.")
+    }
+    title, prompt = categories.get(callback.data, categories["support_cat_other"])
+    SUPPORT_SESSIONS[callback.from_user.id] = {
+        "category": title,
+        "prompt_message_id": callback.message.message_id
+    }
+    text = (
+        "🆘 <b>ОБРАЩЕНИЕ В ПОДДЕРЖКУ KYLE VPN</b>\n"
+        f"{title}\n"
+        "━━━━━━━━━━━━━\n"
+        f"{prompt}\n\n"
+        "✉️ Отправь сообщение сюда — мы передадим его администратору."
+    )
+    keyboard = navigation_menu(
+        back_callback="support_cancel",
+        back_text="✖️ Отменить обращение"
+    )
+    await callback.message.edit_text(text, reply_markup=keyboard, parse_mode="HTML")
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "support_cancel")
+async def support_cancel_handler(callback: CallbackQuery):
+    SUPPORT_SESSIONS.pop(callback.from_user.id, None)
+    await callback.message.edit_text(
+        "Обращение отменено. Если понадобится помощь, выбери категорию снова.",
+        reply_markup=navigation_menu(back_callback="help", back_text="⬅️ К поддержке")
+    )
+    await callback.answer()
+
+
+@dp.message(lambda message: message.chat.type == "private" and message.from_user is not None and message.from_user.id in SUPPORT_SESSIONS)
+async def support_message_handler(message: Message):
+    session = SUPPORT_SESSIONS.get(message.from_user.id)
+    if not session or not ADMIN_ID:
+        return
+    category = session.get("category") if isinstance(session, dict) else session
+    user = message.from_user
+    full_name = escape(user.full_name or "Без имени")
+    username = f"@{escape(user.username)}" if user.username else "не указан"
+    problem_text = message.text or message.caption or ""
+    header = (
+        "🆘 <b>НОВОЕ ОБРАЩЕНИЕ KYLE VPN</b>\n"
+        f"{category}\n"
+        "━━━━━━━━━━━━━\n"
+        f"👤 Клиент: {full_name}\n"
+        f"🔗 Username: {username}\n"
+        f"🆔 ID: <code>{user.id}</code>\n"
+        "━━━━━━━━━━━━━\n"
+        f"📝 <b>ТЕКСТ ПРОБЛЕМЫ:</b>\n{escape(problem_text) if problem_text else 'Сообщение во вложении'}"
+    )
+    try:
+        admin_chat_id = int(ADMIN_ID)
+        if admin_chat_id <= 0:
+            raise ValueError("ADMIN_ID должен быть личным Telegram ID администратора")
+        await bot.send_message(admin_chat_id, header, parse_mode="HTML")
+        if not problem_text or message.photo or message.document or message.video or message.voice or message.audio:
+            await bot.copy_message(
+                chat_id=admin_chat_id,
+                from_chat_id=message.chat.id,
+                message_id=message.message_id
+            )
+        SUPPORT_SESSIONS.pop(user.id, None)
+        try:
+            await message.delete()
+        except Exception as delete_exc:
+            print(f"Support user-message cleanup failed: {str(delete_exc)[:200]}")
+        try:
+            await bot.edit_message_text(
+                chat_id=message.chat.id,
+                message_id=session.get("prompt_message_id"),
+                text=main_menu_text(),
+                reply_markup=main_menu(),
+                parse_mode="HTML"
+            )
+        except Exception as menu_exc:
+            print(f"Support menu restore failed: {str(menu_exc)[:200]}")
+    except Exception as exc:
+        print(f"Support forwarding failed: {str(exc)[:300]}")
+        await message.answer("⚠️ Не удалось отправить обращение. Попробуй позже или напиши напрямую @denisabi.")
+
+
+@dp.message(Command("xuitest"))
+async def xui_test(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    try:
+        inbound = await xui_get_inbound()
+        await message.answer(
+            "✅ <b>Связь с 3X-UI работает!</b>\n"
+            f"Подключение: <b>{escape(str(inbound['remark']))}</b>\n"
+            f"ID: <code>{inbound['id']}</code> · Порт: <code>{inbound['port']}</code>\n"
+            f"Протокол: <code>{escape(str(inbound['protocol']))}</code> · Защита: <code>{escape(str(inbound['security']))}</code>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"3X-UI connection test failed: {str(exc)[:300]}")
+        await message.answer(
+            "❌ Не удалось связаться с 3X-UI. Проверь XUI_BASE_URL, токен и Web Base Path в Railway.\n"
+            f"Причина: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+
+
+@dp.message(Command("myid"))
+async def my_id(message: Message):
+    await message.answer(
+        f"Твой Telegram ID: <code>{message.from_user.id}</code>",
+        reply_markup=navigation_menu(),
+        parse_mode="HTML"
+    )
+
+
+@dp.message(Command("grant"))
+async def grant_subscription(message: Message):
+    """Admin-only manual subscription activation for testing and support."""
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        await message.answer(
+            "Формат: /grant TELEGRAM_ID ДНИ\n"
+            "Пример: /grant 123456789 30",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+        days = int(parts[2])
+        if target_id <= 0 or days < 1 or days > 3650:
+            raise ValueError
+    except ValueError:
+        await message.answer(
+            "Укажи корректный Telegram ID и срок от 1 до 3650 дней.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    user = await get_user(target_id)
+    if not user:
+        await message.answer(
+            "Пользователь ещё не запускал бота. "
+            "Попроси его нажать /start, затем повтори команду.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    end = await activate_subscription(target_id, days)
+    vpn_link, vpn_error = await vpn_link_or_error(target_id, end)
+    vpn_details = (
+        "\n\nКнопка подключения отправлена пользователю."
+        if vpn_link else f"\n⚠️ {vpn_error}"
+    )
+    await message.answer(
+        "✅ Подписка активирована вручную.\n"
+        f"Пользователь: <code>{target_id}</code>\n"
+        f"Срок: {days} дн.\n"
+        f"До: <b>{format_date(end.isoformat())}</b>"
+        + vpn_details,
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+
+    try:
+        await bot.send_message(
+            target_id,
+            "🎉 Твоя подписка KYLE VPN активирована!\n"
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if vpn_link else "⚠️ Не удалось подготовить ссылку подключения. Напиши в поддержку.",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(vpn_link)]])
+                if vpn_link else None
+            ),
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+
+@dp.message(Command("admin"))
+async def admin_panel(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    # Сначала очищаем все ранее отправленные ботом сообщения в этом чате,
+    # затем удаляем команду и показываем только одну актуальную панель.
+    await cleanup_previous_bot_messages(message.chat.id)
+    try:
+        await message.delete()
+    except Exception as exc:
+        print(f"Admin command cleanup skipped: {str(exc)[:120]}")
+
+    await message.answer(
+        "🛠 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        "Управление KYLE VPN. Выбери действие:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🎁 Выдать подписку", callback_data="admin_grant_help"),
+                InlineKeyboardButton(text="🔎 Проверить", callback_data="admin_check_help")
+            ],
+            [
+                InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats"),
+                InlineKeyboardButton(text="👥 Пользователи", callback_data="admin_users")
+            ],
+            [
+                InlineKeyboardButton(text="📡 Мониторинг", callback_data="admin_monitor"),
+                InlineKeyboardButton(text="📋 Заявки", callback_data="admin_orders")
+            ],
+            [
+                InlineKeyboardButton(text="🎟 Промокоды", callback_data="admin_promo_help"),
+                InlineKeyboardButton(text="🔍 Поиск", callback_data="admin_search")
+            ],
+            [InlineKeyboardButton(text="⏳ Подписки", callback_data="admin_subscriptions")],
+            [InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")]
+        ]),
+        parse_mode="HTML"
+    )
+
+@dp.callback_query(F.data == "admin_grant_help")
+async def admin_grant_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🎁 <b>ВЫДАЧА ПОДПИСКИ</b>\n\n"
+        "Выдать подписку:\n<code>/grant TELEGRAM_ID ДНИ</code>\n"
+        "Например: <code>/grant 123456789 30</code>\n\n"
+        "Полностью аннулировать:\n<code>/revoke TELEGRAM_ID</code>\n"
+        "Например: <code>/revoke 123456789</code>\n\n"
+        "Также аннулирование доступно кнопкой в карточке пользователя.",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "admin_check_help")
+async def admin_check_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🔎 <b>ПРОВЕРКА ПОДПИСКИ</b>\n\n"
+        "Отправь команду:\n<code>/check TELEGRAM_ID</code>\n"
+        "Например: <code>/check 123456789</code>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+@dp.message(Command("check"))
+async def check_subscription(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: /check TELEGRAM_ID",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    try:
+        target_id = int(parts[1])
+    except ValueError:
+        await message.answer(
+            "Укажи корректный Telegram ID.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    user = await get_user(target_id)
+    if not user:
+        await message.answer(
+            "Пользователь не найден в базе бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+
+    until = user["subscription_until"]
+    active = False
+    if until:
+        try:
+            active = datetime.fromisoformat(until) > datetime.now(timezone.utc)
+        except ValueError:
+            pass
+
+    await message.answer(
+        "🔎 <b>Статус подписки</b>\n\n"
+        f"Telegram ID: <code>{target_id}</code>\n"
+        f"Пользователь: {escape(user['first_name'] or 'Без имени')}\n"
+        f"Статус: {'🟢 Активна' if active else '🔴 Не активна'}\n"
+        f"Действует до: {format_date(until) if until else 'Нет подписки'}",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "admin_users")
+async def admin_users(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, created_at, subscription_until
+            FROM users
+            ORDER BY created_at DESC
+            LIMIT 10
+        """)
+        users = await cursor.fetchall()
+
+    if not users:
+        text = "👥 <b>Пользователей пока нет.</b>"
+    else:
+        lines = ["👥 <b>Последние 10 пользователей</b>", ""]
+        now = datetime.now(timezone.utc)
+        for user in users:
+            until = user["subscription_until"]
+            active = False
+            if until:
+                try:
+                    active = datetime.fromisoformat(until) > now
+                except ValueError:
+                    pass
+            name = escape(user["first_name"] or "Без имени")
+            username = f" (@{escape(user['username'])})" if user["username"] else ""
+            status = "🟢 Активна" if active else "🔴 Не активна"
+            lines.append(
+                f"• <b>{name}</b>{username}\n"
+                f"  ID: <code>{user['tg_id']}</code> · {status}"
+            )
+        text = "\n".join(lines)
+
+    await callback.message.answer(
+        text,
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+def format_traffic_bytes(value):
+    try:
+        size = max(0, float(value or 0))
+    except (TypeError, ValueError):
+        size = 0
+    units = ("Б", "КБ", "МБ", "ГБ", "ТБ")
+    for unit in units:
+        if size < 1024 or unit == units[-1]:
+            return f"{size:.1f} {unit}" if unit != "Б" else f"{int(size)} Б"
+        size /= 1024
+
+
+def format_last_online(timestamp):
+    try:
+        value = int(timestamp or 0)
+        if value <= 0:
+            return "ещё не подключался"
+        if value < 100000000000:
+            value *= 1000
+        moment = datetime.fromtimestamp(value / 1000, tz=timezone.utc)
+        return moment.strftime("%d.%m.%Y %H:%M UTC")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return "нет данных"
+
+
+async def get_monitoring_snapshot():
+    # The inbound list includes per-client upload/download counters.
+    inbound_list = await xui_request("GET", "inbounds/list")
+    inbounds = inbound_list.get("obj") or []
+    if isinstance(inbounds, dict):
+        inbounds = [inbounds]
+    inbound = next(
+        (item for item in inbounds
+         if isinstance(item, dict) and str(item.get("id")) == str(XUI_INBOUND_ID)),
+        None
+    )
+    if inbound is None:
+        inbound_result = await xui_request(
+            "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+        )
+        inbound = inbound_result.get("obj") or {}
+        if isinstance(inbound, list):
+            inbound = inbound[0] if inbound else {}
+    if not inbound:
+        raise RuntimeError("Не удалось получить inbound и статистику клиентов")
+
+    stats = inbound.get("clientStats") or []
+    if isinstance(stats, str):
+        try:
+            stats = json.loads(stats)
+        except ValueError:
+            stats = []
+    if isinstance(stats, dict):
+        stats = list(stats.values())
+
+    # Fallback for panel versions that omit clientStats from inbound responses.
+    if not stats:
+        async with aiosqlite.connect(DB_NAME) as db:
+            cursor = await db.execute("SELECT tg_id FROM users")
+            user_ids = [row[0] for row in await cursor.fetchall()]
+        for user_id in user_ids:
+            try:
+                result = await xui_request(
+                    "GET", f"inbounds/getClientTraffics/{quote(f'kyle_{user_id}', safe='')}"
+                )
+                item = result.get("obj")
+                if isinstance(item, dict):
+                    stats.append(item)
+            except Exception as exc:
+                print(f"Traffic lookup failed for {user_id}: {str(exc)[:160]}")
+
+    online_emails = set()
+    online_error = None
+    try:
+        online_result = await xui_request("POST", "inbounds/onlines")
+        online_obj = online_result.get("obj") or []
+        if isinstance(online_obj, str):
+            online_obj = json.loads(online_obj)
+        if isinstance(online_obj, list):
+            online_emails = {str(item) for item in online_obj}
+    except Exception as exc:
+        online_error = str(exc)[:180]
+        # Some panel builds expose the same method under /clients.
+        try:
+            online_result = await xui_request("POST", "clients/onlines")
+            online_obj = online_result.get("obj") or []
+            if isinstance(online_obj, str):
+                online_obj = json.loads(online_obj)
+            if isinstance(online_obj, list):
+                online_emails = {str(item) for item in online_obj}
+                online_error = None
+        except Exception as fallback_exc:
+            online_error = str(fallback_exc)[:180]
+
+    last_online = {}
+    last_error = None
+    try:
+        last_result = await xui_request("POST", "inbounds/lastOnline")
+        last_online = last_result.get("obj") or {}
+        if isinstance(last_online, str):
+            last_online = json.loads(last_online)
+        if not isinstance(last_online, dict):
+            last_online = {}
+    except Exception as exc:
+        last_error = str(exc)[:180]
+        try:
+            last_result = await xui_request("POST", "clients/lastOnline")
+            last_online = last_result.get("obj") or {}
+            if isinstance(last_online, str):
+                last_online = json.loads(last_online)
+            if not isinstance(last_online, dict):
+                last_online = {}
+            last_error = None
+        except Exception as fallback_exc:
+            last_error = str(fallback_exc)[:180]
+
+    by_email = {
+        str(item.get("email")): item
+        for item in stats
+        if isinstance(item, dict) and item.get("email")
+    }
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, subscription_until
+            FROM users
+            ORDER BY created_at DESC
+        """)
+        users = await cursor.fetchall()
+
+    rows = []
+    total_up = 0
+    total_down = 0
+    for user in users:
+        email = f"kyle_{user['tg_id']}"
+        stat = by_email.get(email, {})
+        up = int(stat.get("up") or 0)
+        down = int(stat.get("down") or 0)
+        total_up += up
+        total_down += down
+        rows.append({
+            "tg_id": user["tg_id"],
+            "name": user["first_name"] or "Пользователь",
+            "username": user["username"],
+            "email": email,
+            "up": up,
+            "down": down,
+            "online": email in online_emails,
+            "last_online": last_online.get(email),
+            "has_stats": bool(stat)
+        })
+
+    rows.sort(key=lambda item: item["up"] + item["down"], reverse=True)
+    return rows, total_up, total_down, online_error, last_error
+
+
+@dp.callback_query(F.data == "admin_monitor")
+async def admin_monitor(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+
+    await callback.answer("Получаю данные 3X-UI…")
+    try:
+        rows, total_up, total_down, online_error, last_error = await get_monitoring_snapshot()
+    except Exception as exc:
+        await callback.message.edit_text(
+            "⚠️ <b>Не удалось получить мониторинг 3X-UI.</b>\n"
+            f"<code>{escape(str(exc)[:300])}</code>",
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель"
+            ),
+            parse_mode="HTML"
+        )
+        return
+
+    online_count = sum(1 for item in rows if item["online"])
+    lines = [
+        "📡 <b>МОНИТОРИНГ KYLE VPN</b>",
+        " ━━━━━━━━━━━━━ ",
+        f"👥 Пользователей: <b>{len(rows)}</b>",
+        f"🟢 Сейчас онлайн: <b>{online_count}</b>",
+        f"⬆️ Отправлено: <b>{format_traffic_bytes(total_up)}</b>",
+        f"⬇️ Получено: <b>{format_traffic_bytes(total_down)}</b>",
+        f"📊 Всего трафика: <b>{format_traffic_bytes(total_up + total_down)}</b>",
+        "",
+        "<b>Пользователи по трафику:</b>"
+    ]
+
+    if not rows:
+        lines.append("Пользователей пока нет.")
+    else:
+        for item in rows[:15]:
+            name = escape(str(item["name"]))
+            username = f" (@{escape(item['username'])})" if item["username"] else ""
+            status = "🟢 Онлайн" if item["online"] else "⚪ Не в сети"
+            if item["online"]:
+                last_text = "сейчас"
+            else:
+                last_text = format_last_online(item["last_online"])
+            traffic = format_traffic_bytes(item["up"] + item["down"])
+            lines.append(
+                f"\n<b>{name}</b>{username}\n"
+                f"ID: <code>{item['tg_id']}</code> · {status}\n"
+                f"⬆️ {format_traffic_bytes(item['up'])}  "
+                f"⬇️ {format_traffic_bytes(item['down'])}\n"
+                f"Всего: <b>{traffic}</b> · Был: {last_text}"
+            )
+            if not item["has_stats"]:
+                lines.append("⚠️ Счётчики трафика пока не найдены.")
+        if len(rows) > 15:
+            lines.append(f"\nПоказаны первые 15 из {len(rows)} пользователей.")
+
+    if online_error:
+        lines.append("\n⚠️ Онлайн-статус недоступен в API этой версии панели.")
+    if last_error:
+        lines.append("⚠️ Время последней активности недоступно в API этой версии панели.")
+
+    await callback.message.edit_text(
+        "\n".join(lines),
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель",
+            extra_rows=[[
+                InlineKeyboardButton(text="🔄 Обновить", callback_data="admin_monitor")
+            ]]
+        ),
+        parse_mode="HTML"
+    )
+
+
+
+def admin_user_keyboard(tg_id, enabled=None):
+    rows = []
+    if enabled is True:
+        rows.append([InlineKeyboardButton(
+            text="🚫 Отключить VPN", callback_data=f"admin_access_confirm_disable_{tg_id}"
+        )])
+    elif enabled is False:
+        rows.append([InlineKeyboardButton(
+            text="🟢 Восстановить VPN", callback_data=f"admin_access_confirm_enable_{tg_id}"
+        )])
+    rows.append([InlineKeyboardButton(
+        text="⏳ Продлить на 30 дней", callback_data=f"admin_extend_confirm_{tg_id}"
+    )])
+    rows.append([InlineKeyboardButton(
+        text="🗑 Аннулировать подписку", callback_data=f"admin_revoke_confirm_{tg_id}"
+    )])
+    rows.append([InlineKeyboardButton(
+        text="🔄 Обновить карточку", callback_data=f"admin_user_{tg_id}"
+    )])
+    return navigation_menu(
+        back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+    )
+
+
+async def render_admin_user(callback, tg_id):
+    user = await get_user(tg_id)
+    if not user:
+        await callback.message.answer("Пользователь не найден в базе бота.")
+        return
+    until = user["subscription_until"]
+    active = False
+    if until:
+        try:
+            active = datetime.fromisoformat(until) > datetime.now(timezone.utc)
+        except (ValueError, TypeError):
+            pass
+
+    enabled = None
+    client_uuid = None
+    xui_note = ""
+    try:
+        result = await xui_request("GET", f"inbounds/get/{int(XUI_INBOUND_ID)}")
+        inbound = result.get("obj") or {}
+        if isinstance(inbound, list):
+            inbound = inbound[0] if inbound else {}
+        settings = _as_dict(inbound.get("settings"))
+        clients = settings.get("clients") or []
+        client = next((item for item in clients
+                       if isinstance(item, dict) and item.get("email") == f"kyle_{tg_id}"), None)
+        if client:
+            enabled = bool(client.get("enable", True))
+            client_uuid = client.get("id")
+        else:
+            xui_note = "\n⚠️ Клиент не найден в 3X-UI."
+    except Exception as exc:
+        xui_note = f"\n⚠️ Не удалось проверить 3X-UI: {escape(str(exc)[:160])}"
+
+    username = f"@{escape(user['username'])}" if user["username"] else "не указан"
+    first_name = escape(user["first_name"] or "Без имени")
+    sub_status = "🟢 Активна" if active else "🔴 Не активна"
+    access_status = (
+        "🟢 Включён" if enabled is True else
+        "🚫 Отключён" if enabled is False else "❔ Неизвестен"
+    )
+    body = (
+        "👤 <b>КАРТОЧКА ПОЛЬЗОВАТЕЛЯ</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"Имя: <b>{first_name}</b>\n"
+        f"Username: {username}\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"ID клиента (UUID): <code>{escape(str(client_uuid)) if client_uuid else 'не найден'}</code>\n"
+        f"Подписка: {sub_status}\n"
+        f"Действует до: <b>{format_date(until) if until else 'Нет подписки'}</b>\n"
+        f"Доступ в 3X-UI: {access_status}"
+        f"{xui_note}\n\n"
+        "Выбери действие:"
+    )
+    await callback.message.answer(
+        body, reply_markup=admin_user_keyboard(tg_id, enabled), parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data == "admin_search")
+async def admin_search_help(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    await callback.message.answer(
+        "🔍 <b>ПОИСК ПОЛЬЗОВАТЕЛЕЙ</b>\n\n"
+        "Отправь команду с Telegram ID, username или именем:\n"
+        "<code>/find 123456789</code>\n"
+        "<code>/find username</code>\n"
+        "<code>/find Алексей</code>",
+        reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.message(Command("find"))
+async def admin_find_user(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        await message.answer("Формат: /find TELEGRAM_ID или /find имя/username")
+        return
+    query = parts[1].strip().lstrip("@")
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        if query.isdigit():
+            cursor = await db.execute(
+                "SELECT tg_id, username, first_name FROM users WHERE tg_id = ? LIMIT 10",
+                (int(query),)
+            )
+        else:
+            pattern = f"%{query}%"
+            cursor = await db.execute("""
+                SELECT tg_id, username, first_name FROM users
+                WHERE username LIKE ? OR first_name LIKE ?
+                ORDER BY created_at DESC LIMIT 10
+            """, (pattern, pattern))
+        found = await cursor.fetchall()
+    if not found:
+        await message.answer(
+            "Ничего не найдено. Пользователь должен хотя бы один раз запустить бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+        return
+    rows = []
+    for user in found:
+        title = escape(user["first_name"] or "Без имени")
+        if user["username"]:
+            title += f" · @{escape(user['username'])}"
+        rows.append([InlineKeyboardButton(
+            text=f"{title} · {user['tg_id']}",
+            callback_data=f"admin_user_{user['tg_id']}"
+        )])
+    await message.answer(
+        f"🔍 Найдено: <b>{len(found)}</b>. Выбери пользователя:",
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+
+
+@dp.callback_query(F.data.startswith("admin_user_"))
+async def admin_user_card(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    await callback.answer("Загружаю карточку…")
+    await render_admin_user(callback, tg_id)
+
+
+@dp.callback_query(F.data == "admin_subscriptions")
+async def admin_subscriptions(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    now = datetime.now(timezone.utc)
+    soon = (now + timedelta(days=7)).isoformat()
+    now_text = now.isoformat()
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute("""
+            SELECT tg_id, username, first_name, subscription_until FROM users
+            WHERE subscription_until IS NOT NULL
+              AND subscription_until > ? AND subscription_until <= ?
+            ORDER BY subscription_until ASC LIMIT 20
+        """, (now_text, soon))
+        expiring = await cursor.fetchall()
+        cursor = await db.execute("""
+            SELECT COUNT(*) FROM users
+            WHERE subscription_until IS NOT NULL AND subscription_until <= ?
+        """, (now_text,))
+        expired_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("""
+            SELECT COUNT(*) FROM users
+            WHERE subscription_until IS NOT NULL AND subscription_until > ?
+        """, (now_text,))
+        active_count = (await cursor.fetchone())[0]
+
+    lines = [
+        "⏳ <b>УПРАВЛЕНИЕ ПОДПИСКАМИ</b>",
+        " ━━━━━━━━━━━━━ ",
+        f"🟢 Активных: <b>{active_count}</b>",
+        f"⚠️ Истекают за 7 дней: <b>{len(expiring)}</b>",
+        f"🔴 Истекли: <b>{expired_count}</b>",
+        "",
+        "<b>Скоро заканчиваются:</b>"
+    ]
+    rows = []
+    for user in expiring:
+        name = escape(user["first_name"] or "Без имени")
+        remaining = max(0, (datetime.fromisoformat(user["subscription_until"]) - now).days)
+        lines.append(
+            f"• {name} · <code>{user['tg_id']}</code>\n"
+            f"  До: {format_date(user['subscription_until'])} · осталось ~{remaining} дн."
+        )
+        rows.append([InlineKeyboardButton(
+            text=f"👤 {name} · {user['tg_id']}",
+            callback_data=f"admin_user_{user['tg_id']}"
+        )])
+    if not expiring:
+        lines.append("Нет подписок, заканчивающихся в ближайшие 7 дней.")
+    await callback.message.answer(
+        "\n".join(lines),
+        reply_markup=navigation_menu(
+            back_callback="admin_home", back_text="⬅️ В админ-панель", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_access_confirm_"))
+async def admin_access_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        action, tg_id = callback.data.rsplit("_", 2)[-2:]
+        tg_id = int(tg_id)
+    except (ValueError, IndexError):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    enable = action == "enable"
+    label = "восстановить" if enable else "отключить"
+    rows = [[
+        InlineKeyboardButton(
+            text=f"✅ Да, {label}",
+            callback_data=f"admin_access_apply_{action}_{tg_id}"
+        ),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        f"Подтверди: {label} VPN для пользователя <code>{tg_id}</code>?",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_access_apply_"))
+async def admin_access_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    parts = callback.data.split("_")
+    try:
+        action, tg_id = parts[-2], int(parts[-1])
+    except (ValueError, IndexError):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    if action not in ("enable", "disable"):
+        await callback.answer("Некорректное действие.", show_alert=True)
+        return
+    user = await get_user(tg_id)
+    if not user:
+        await callback.answer("Пользователь не найден.", show_alert=True)
+        return
+    try:
+        if action == "enable":
+            until = user["subscription_until"]
+            if not until or datetime.fromisoformat(until) <= datetime.now(timezone.utc):
+                await callback.answer("Подписка истекла. Сначала продли её.", show_alert=True)
+                return
+            await xui_request(
+                "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+                {"enable": True}
+            )
+            async with aiosqlite.connect(DB_NAME) as db:
+                await db.execute("UPDATE users SET vpn_disabled = 0 WHERE tg_id = ?", (tg_id,))
+                await db.commit()
+            result_text = "🟢 VPN-доступ восстановлен."
+        else:
+            await xui_request(
+                "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+                {"enable": False}
+            )
+            async with aiosqlite.connect(DB_NAME) as db:
+                await db.execute("UPDATE users SET vpn_disabled = 1 WHERE tg_id = ?", (tg_id,))
+                await db.commit()
+            result_text = "🚫 VPN-доступ отключён."
+    except Exception as exc:
+        await callback.message.answer(
+            f"⚠️ Не удалось изменить доступ: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+    await callback.answer("Готово.")
+    await callback.message.answer(
+        f"{result_text}\nПользователь: <code>{tg_id}</code>",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
+        ),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🟢 VPN-доступ восстановлен администратором." if action == "enable"
+            else "🚫 VPN-доступ временно отключён администратором."
+        )
+    except Exception:
+        pass
+
+
+async def revoke_subscription_for_admin(tg_id):
+    user = await get_user(tg_id)
+    if not user:
+        raise ValueError("Пользователь не найден в базе бота.")
+
+    result = await xui_request("GET", f"inbounds/get/{int(XUI_INBOUND_ID)}")
+    inbound = result.get("obj") or {}
+    if isinstance(inbound, list):
+        inbound = inbound[0] if inbound else {}
+    settings = _as_dict(inbound.get("settings"))
+    clients = settings.get("clients") or []
+    client = next((item for item in clients
+                   if isinstance(item, dict) and item.get("email") == f"kyle_{tg_id}"), None)
+    if client:
+        await xui_request(
+            "POST", f"clients/update/{quote(f'kyle_{tg_id}', safe='')}",
+            {"enable": False, "expiryTime": int(datetime.now(timezone.utc).timestamp() * 1000)}
+        )
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            "UPDATE users SET subscription_until = NULL, vpn_disabled = 0 WHERE tg_id = ?",
+            (tg_id,)
+        )
+        await db.execute("DELETE FROM subscription_reminders WHERE tg_id = ?", (tg_id,))
+        await db.commit()
+    return bool(client)
+
+
+@dp.callback_query(F.data.startswith("admin_revoke_confirm_"))
+async def admin_revoke_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    rows = [[
+        InlineKeyboardButton(text="🗑 Да, аннулировать полностью",
+                             callback_data=f"admin_revoke_apply_{tg_id}"),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        "⚠️ <b>Полное аннулирование подписки</b>\n\n"
+        f"Пользователь: <code>{tg_id}</code>\n"
+        "Срок подписки будет удалён из базы, VPN-клиент отключён в 3X-UI. "
+        "Для повторного доступа потребуется выдать новую подписку.",
+        reply_markup=navigation_menu(back_callback=f"admin_user_{tg_id}",
+                                     back_text="⬅️ К карточке", extra_rows=rows),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_revoke_apply_"))
+async def admin_revoke_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+        client_found = await revoke_subscription_for_admin(tg_id)
+    except ValueError as exc:
+        await callback.answer(str(exc), show_alert=True)
+        return
+    except Exception as exc:
+        await callback.message.answer(
+            f"⚠️ Не удалось аннулировать подписку: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        await callback.answer()
+        return
+    await callback.answer("Подписка аннулирована.")
+    await callback.message.answer(
+        "🗑 <b>Подписка полностью аннулирована.</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён' if client_found else 'не найден'}\n"
+        "Срок действия удалён из базы.",
+        reply_markup=navigation_menu(back_callback=f"admin_user_{tg_id}",
+                                     back_text="⬅️ К карточке"),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🚫 Твоя подписка KYLE VPN была аннулирована администратором. "
+            "Для восстановления доступа необходимо оформить новую подписку."
+        )
+    except Exception:
+        pass
+
+
+@dp.message(Command("revoke"))
+async def revoke_subscription_command(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        await message.answer(
+            "Формат: /revoke TELEGRAM_ID\nПример: /revoke 123456789",
+            reply_markup=navigation_menu(back_callback="admin_home",
+                                         back_text="⬅️ В админ-панель")
+        )
+        return
+    try:
+        tg_id = int(parts[1])
+        if tg_id <= 0:
+            raise ValueError
+        client_found = await revoke_subscription_for_admin(tg_id)
+    except ValueError as exc:
+        await message.answer(str(exc) or "Укажи корректный Telegram ID.")
+        return
+    except Exception as exc:
+        await message.answer(
+            f"⚠️ Не удалось аннулировать подписку: <code>{escape(str(exc)[:250])}</code>",
+            parse_mode="HTML"
+        )
+        return
+    await message.answer(
+        "🗑 <b>Подписка полностью аннулирована.</b>\n"
+        f"Telegram ID: <code>{tg_id}</code>\n"
+        f"Клиент 3X-UI: {'отключён' if client_found else 'не найден'}",
+        reply_markup=navigation_menu(back_callback="admin_home",
+                                     back_text="⬅️ В админ-панель"),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            "🚫 Твоя подписка KYLE VPN была аннулирована администратором. "
+            "Для восстановления доступа необходимо оформить новую подписку."
+        )
+    except Exception:
+        pass
+
+
+@dp.callback_query(F.data.startswith("admin_extend_confirm_"))
+async def admin_extend_confirm(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    rows = [[
+        InlineKeyboardButton(
+            text="✅ Продлить на 30 дней",
+            callback_data=f"admin_extend_apply_{tg_id}"
+        ),
+        InlineKeyboardButton(text="❌ Отмена", callback_data=f"admin_user_{tg_id}")
+    ]]
+    await callback.message.answer(
+        f"Подтверди продление подписки пользователя <code>{tg_id}</code> на 30 дней.",
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке", extra_rows=rows
+        ),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("admin_extend_apply_"))
+async def admin_extend_apply(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        tg_id = int(callback.data.rsplit("_", 1)[1])
+    except ValueError:
+        await callback.answer("Некорректный ID.", show_alert=True)
+        return
+    if not await get_user(tg_id):
+        await callback.answer("Пользователь не найден.", show_alert=True)
+        return
+    end = await activate_subscription(tg_id, 30)
+    link, error = await vpn_link_or_error(tg_id, end)
+    await callback.answer("Подписка продлена.")
+    await callback.message.answer(
+        "✅ Подписка продлена на 30 дней.\n"
+        f"Пользователь: <code>{tg_id}</code>\n"
+        f"Действует до: <b>{format_date(end.isoformat())}</b>\n"
+        + ("\nКнопка подключения отправлена пользователю." if link else f"⚠️ {escape(error or 'Не удалось обновить VPN')}"),
+        reply_markup=navigation_menu(
+            back_callback=f"admin_user_{tg_id}", back_text="⬅️ К карточке"
+        ),
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            tg_id,
+            f"🎉 Твоя подписка KYLE VPN продлена на 30 дней!\n"
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            "Нажми кнопку ниже, чтобы добавить VPN в Happ."
+            if link else
+            f"Действует до: <b>{format_date(end.isoformat())}</b>.\n"
+            f"⚠️ {escape(error or 'Не удалось обновить VPN')}",
+            reply_markup=(
+                InlineKeyboardMarkup(inline_keyboard=[[happ_import_button(link)]])
+                if link else None
+            ),
+            parse_mode="HTML"
+        )
+    except Exception:
+        pass
+
+
+async def collect_admin_analytics():
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat()
+    cutoff_7d = (now - timedelta(days=7)).isoformat()
+    cutoff_30d = (now - timedelta(days=30)).isoformat()
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute("SELECT COUNT(*) FROM users")
+        users_count = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE subscription_until IS NOT NULL AND subscription_until > ?",
+            (now_text,)
+        )
+        active_count = (await cursor.fetchone())[0]
+        cursor = await db.execute("SELECT COALESCE(SUM(balance), 0) FROM users")
+        referral_balance = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_7d,)
+        )
+        new_7d = (await cursor.fetchone())[0]
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE datetime(created_at) >= datetime(?)",
+            (cutoff_30d,)
+        )
+        new_30d = (await cursor.fetchone())[0]
+
+        revenue = {}
+        periods = [
+            ("За всё время", None),
+            ("За 30 дней", cutoff_30d),
+            ("За 7 дней", cutoff_7d)
+        ]
+        for label, cutoff in periods:
+            if cutoff:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL AND datetime(paid_at) >= datetime(?)",
+                    (cutoff,)
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL AND datetime(confirmed_at) >= datetime(?)",
+                    (cutoff,)
+                )
+            else:
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM payments "
+                    "WHERE status = 'paid' AND paid_at IS NOT NULL"
+                )
+                digital_count, digital_amount = await cursor.fetchone()
+                cursor = await db.execute(
+                    "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM manual_orders "
+                    "WHERE status = 'paid' AND confirmed_at IS NOT NULL"
+                )
+            manual_count, manual_amount = await cursor.fetchone()
+            revenue[label] = {
+                "count": int(digital_count or 0) + int(manual_count or 0),
+                "amount": float(digital_amount or 0) / 100 + float(manual_amount or 0)
+            }
+
+    return {
+        "users": users_count,
+        "active": active_count,
+        "new_7d": new_7d,
+        "new_30d": new_30d,
+        "referral_balance": referral_balance,
+        "revenue": revenue
+    }
+
+
+def format_admin_analytics(data):
+    revenue = data["revenue"]
+    return (
+        "📊 <b>АНАЛИТИКА KYLE VPN</b>\n"
+        " ━━━━━━━━━━━━━ \n"
+        f"👥 Всего пользователей: <b>{data['users']}</b>\n"
+        f"🟢 Активных подписок: <b>{data['active']}</b>\n"
+        f"🆕 Новых за 7 дней: <b>{data['new_7d']}</b>\n"
+        f"🆕 Новых за 30 дней: <b>{data['new_30d']}</b>\n\n"
+        "💰 <b>ПОДТВЕРЖДЁННАЯ ВЫРУЧКА</b>\n"
+        f"За всё время: <b>{revenue['За всё время']['amount']:.0f} ₽</b> · оплат: {revenue['За всё время']['count']}\n"
+        f"За 30 дней: <b>{revenue['За 30 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 30 дней']['count']}\n"
+        f"За 7 дней: <b>{revenue['За 7 дней']['amount']:.0f} ₽</b> · оплат: {revenue['За 7 дней']['count']}\n\n"
+        f"🎁 Бонусный баланс пользователей: <b>{data['referral_balance']} ₽</b>\n"
+        "<i>Учитываются только успешные платежи и заявки, подтверждённые администратором. Ожидающие оплаты не входят в выручку.</i>"
+    )
+
+
+@dp.callback_query(F.data == "admin_stats")
+async def admin_stats_button(callback: CallbackQuery):
+    if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
+        await callback.answer("Нет доступа.", show_alert=True)
+        return
+    try:
+        data = await collect_admin_analytics()
+        await callback.message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Admin analytics failed: {str(exc)[:200]}")
+        await callback.message.answer(
+            "⚠️ Не удалось загрузить аналитику. Проверь логи бота.",
+            reply_markup=navigation_menu(back_callback="admin_home", back_text="⬅️ В админ-панель")
+        )
+    await callback.answer()
+
+
+@dp.message(Command("stats"))
+async def admin_stats(message: Message):
+    if not ADMIN_ID or str(message.from_user.id) != ADMIN_ID:
+        await message.answer("⛔ Эта команда доступна только администратору.")
+        return
+    try:
+        data = await collect_admin_analytics()
+        await message.answer(
+            format_admin_analytics(data),
+            reply_markup=navigation_menu(
+                back_callback="admin_home", back_text="⬅️ В админ-панель",
+                extra_rows=[[
+                    InlineKeyboardButton(text="🔄 Обновить аналитику", callback_data="admin_stats")
+                ]]
+            ),
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Admin analytics command failed: {str(exc)[:200]}")
+        await message.answer("⚠️ Не удалось загрузить аналитику. Проверь логи бота.")
+
+
+async def send_subscription_reminder(user_id, subscription_until, reminder_type):
+    expiry = datetime.fromisoformat(subscription_until)
+    if reminder_type == "3d":
+        title = "⏳ До окончания KYLE VPN осталось 3 дня"
+        detail = "Твоя подписка скоро закончится. Продли её заранее, чтобы не потерять доступ."
+    elif reminder_type == "1d":
+        title = "⚠️ Завтра заканчивается KYLE VPN"
+        detail = "Остался всего 1 день подписки. Продли её, чтобы VPN продолжил работать."
+    else:
+        title = "🔴 Подписка KYLE VPN закончилась"
+        detail = "Срок подписки истёк. Выбери тариф, чтобы снова пользоваться VPN."
+
+    message = (
+        f"<b>{title}</b>\n\n"
+        f"{detail}\n"
+        f"📅 Дата окончания: <b>{format_date(subscription_until)}</b>"
+    )
+    await bot.send_message(
+        chat_id=user_id,
+        text=message,
+        reply_markup=navigation_menu(extra_rows=[[
+            InlineKeyboardButton(text="🛒 Продлить подписку", callback_data="shop")
+        ]]),
+        parse_mode="HTML"
+    )
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        await db.execute(
+            """
+            INSERT OR IGNORE INTO subscription_reminders
+                (tg_id, subscription_until, reminder_type)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, subscription_until, reminder_type)
+        )
+        await db.commit()
+
+
+async def check_subscription_reminders():
+    now = datetime.now(timezone.utc)
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            """
+            SELECT tg_id, subscription_until
+            FROM users
+            WHERE subscription_until IS NOT NULL
+            """
+        )
+        users = await cursor.fetchall()
+
+    for user in users:
+        user_id = int(user["tg_id"])
+        subscription_until = user["subscription_until"]
+        try:
+            expiry = datetime.fromisoformat(subscription_until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            remaining = expiry - now
+
+            if remaining.total_seconds() <= 0:
+                # Do not send stale expiration notices for old subscriptions.
+                if remaining < -timedelta(hours=24):
+                    continue
+                reminder_type = "expired"
+            elif remaining <= timedelta(days=1):
+                reminder_type = "1d"
+            elif remaining <= timedelta(days=3):
+                reminder_type = "3d"
+            else:
+                continue
+
+            async with aiosqlite.connect(DB_NAME) as db:
+                cursor = await db.execute(
+                    """
+                    SELECT 1 FROM subscription_reminders
+                    WHERE tg_id = ? AND subscription_until = ? AND reminder_type = ?
+                    """,
+                    (user_id, subscription_until, reminder_type)
+                )
+                already_sent = await cursor.fetchone()
+
+            if already_sent:
+                continue
+
+            try:
+                await send_subscription_reminder(
+                    user_id, subscription_until, reminder_type
+                )
+                print(
+                    f"Subscription reminder {reminder_type} sent to {user_id}"
+                )
+            except Exception as exc:
+                print(
+                    f"Subscription reminder failed for {user_id}: {str(exc)[:180]}"
+                )
+        except (TypeError, ValueError) as exc:
+            print(f"Invalid subscription date for {user_id}: {str(exc)[:120]}")
+
+
+async def subscription_reminder_loop():
+    while True:
+        try:
+            await check_subscription_reminders()
+        except Exception as exc:
+            print(f"Subscription reminder loop error: {str(exc)[:200]}")
+        await asyncio.sleep(6 * 60 * 60)
+
+
+
+def miniapp_api_authorized(request):
+    supplied = request.headers.get("X-Kyle-Internal-Token", "")
+    return bool(MINIAPP_API_SECRET) and secrets.compare_digest(
+        supplied, MINIAPP_API_SECRET
+    )
+
+
+def miniapp_parse_tg_id(request):
+    try:
+        tg_id = int(request.query.get("tg_id", ""))
+        return tg_id if tg_id > 0 else None
+    except (TypeError, ValueError):
+        return None
+
+
+async def miniapp_api_overview(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+
+    user = await get_user(tg_id)
+    if not user:
+        return web.json_response({"error": "User not found"}, status=404)
+
+    now = datetime.now(timezone.utc)
+    subscription_until = user["subscription_until"]
+    active = False
+    days_left = 0
+    if subscription_until:
+        try:
+            expiry = datetime.fromisoformat(subscription_until)
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            active = expiry > now
+            if active:
+                days_left = max(0, int((expiry - now).total_seconds() + 86399) // 86400)
+        except (TypeError, ValueError):
+            pass
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM payments "
+            "WHERE tg_id = ? AND status = 'paid' AND paid_at IS NOT NULL",
+            (tg_id,)
+        )
+        digital_spend = int((await cursor.fetchone())[0] or 0) / 100
+        cursor = await db.execute(
+            "SELECT COALESCE(SUM(amount), 0) FROM manual_orders "
+            "WHERE tg_id = ? AND status = 'paid' AND confirmed_at IS NOT NULL",
+            (tg_id,)
+        )
+        manual_spend = int((await cursor.fetchone())[0] or 0)
+        cursor = await db.execute(
+            "SELECT COUNT(*) FROM users WHERE referred_by = ?",
+            (tg_id,)
+        )
+        referral_count = int((await cursor.fetchone())[0] or 0)
+
+    lifetime_spend = digital_spend + manual_spend
+    ranks = [
+        (0, "Бронза", 500),
+        (500, "Серебро", 1500),
+        (1500, "Золото", 3000),
+        (3000, "Алмаз", 5000),
+        (5000, "Легенда", None),
+    ]
+    rank_index = max(
+        i for i, (threshold, _, _) in enumerate(ranks)
+        if lifetime_spend >= threshold
+    )
+    rank_threshold, rank_name, next_threshold = ranks[rank_index]
+    rank_progress = 100 if next_threshold is None else min(
+        100,
+        max(0, int((lifetime_spend - rank_threshold) /
+                   (next_threshold - rank_threshold) * 100))
+    )
+
+    return web.json_response({
+        "user": {
+            "id": tg_id,
+            "first_name": user["first_name"] or "",
+            "username": user["username"] or ""
+        },
+        "subscription": {
+            "active": active,
+            "until": subscription_until,
+            "days_left": days_left,
+            "trial_used": bool(user["trial_used"]),
+            "vpn_disabled": bool(user["vpn_disabled"] or 0)
+        },
+        "balance": await get_bonus_balance(tg_id),
+        "rank": {
+            "name": rank_name,
+            "lifetime_spend": round(lifetime_spend, 2),
+            "progress": rank_progress,
+            "next_threshold": next_threshold
+        },
+        "referral_count": referral_count,
+        "wheel": {
+            "free_available": await wheel_free_available(tg_id),
+            "paid_spin_price": WHEEL_PAID_SPIN_PRICE
+        }
+    })
+
+
+async def miniapp_api_history(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    tg_id = miniapp_parse_tg_id(request)
+    if not tg_id:
+        return web.json_response({"error": "Invalid user"}, status=400)
+
+    async with aiosqlite.connect(DB_NAME) as db:
+        db.row_factory = aiosqlite.Row
+        cursor = await db.execute(
+            "SELECT amount, reason, created_at FROM bonus_transactions "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 20",
+            (tg_id,)
+        )
+        transactions = [dict(row) for row in await cursor.fetchall()]
+        cursor = await db.execute(
+            "SELECT spin_type, prize, created_at FROM wheel_spins "
+            "WHERE tg_id = ? ORDER BY id DESC LIMIT 10",
+            (tg_id,)
+        )
+        spins = [dict(row) for row in await cursor.fetchall()]
+
+    return web.json_response({
+        "transactions": transactions,
+        "spins": spins
+    })
+
+
+async def miniapp_api_wheel_spin(request):
+    if not miniapp_api_authorized(request):
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid request"}, status=400)
+
+    try:
+        tg_id = int(payload.get("tg_id", 0))
+    except (TypeError, ValueError):
+        tg_id = 0
+    spin_type = payload.get("spin_type")
+    if tg_id <= 0 or spin_type not in ("free", "paid"):
+        return web.json_response({"error": "Invalid spin request"}, status=400)
+
+    user = await get_user(tg_id)
+    if not user:
+        return web.json_response({"error": "User not found"}, status=404)
+
+    ok, error, prize, balance = await perform_wheel_spin(tg_id, spin_type)
+    if not ok:
+        return web.json_response({"error": error, "balance": balance}, status=409)
+    return web.json_response({
+        "ok": True,
+        "spin_type": spin_type,
+        "prize": prize,
+        "balance": balance
+    })
+
+
+async def start_miniapp_api():
+    app = web.Application(client_max_size=16 * 1024)
+    app.router.add_get("/miniapp/overview", miniapp_api_overview)
+    app.router.add_get("/miniapp/history", miniapp_api_history)
+    app.router.add_post("/miniapp/wheel/spin", miniapp_api_wheel_spin)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", "8080"))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"KYLE VPN Mini App API listening on port {port}")
+    return runner
+
+
+async def main():
+    if not TOKEN:
+        raise RuntimeError("Не задана переменная BOT_TOKEN в Railway")
+
+    await init_db()
+
+    # Track outgoing messages and keep callback navigation to one active screen.
+    bot.session.middleware.register(track_outgoing_messages)
+    dp.callback_query.outer_middleware(cleanup_after_callback)
+
+    api_runner = await start_miniapp_api()
+
+    # Hide Telegram's bot command menu beside the message composer.
+    await bot.set_my_commands([])
+
+    print("KYLE VPN запущен!")
+    reminder_task = asyncio.create_task(subscription_reminder_loop())
+    try:
+        await dp.start_polling(bot)
+    finally:
+        reminder_task.cancel()
+        try:
+            await reminder_task
+        except asyncio.CancelledError:
+            pass
+        await api_runner.cleanup()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
