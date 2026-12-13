@@ -47,7 +47,7 @@ SUPPORT_SESSIONS = {}
 TRIAL_HOURS = 24
 
 TARIFFS = {
-    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 59, "days": 30},
+    "1": {"name": "STANDARD · 1 месяц", "price": 99, "stars": 1, "days": 30},
     "2": {"name": "COMFORT · 2 месяца", "price": 279, "stars": 125, "days": 60},
     "3": {"name": "OPTIMUM · 3 месяца", "price": 399, "stars": 179, "days": 90},
     "4": {"name": "PLUS · 4 месяца", "price": 499, "stars": 224, "days": 120},
