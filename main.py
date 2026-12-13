@@ -1296,6 +1296,16 @@ async def home(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.callback_query(F.data == "home_delete_notice")
+async def home_delete_notice(callback: CallbackQuery):
+    await clear_renewal_authorization(callback.from_user.id)
+    # Удаляем уведомление о подарке и остальные сохранённые сообщения бота.
+    await cleanup_previous_bot_messages(callback.message.chat.id)
+    welcome = await send_main_menu(callback.message.chat.id, main_menu_text())
+    await remember_bot_message(callback.message.chat.id, welcome.message_id)
+    await callback.answer()
+
+
 @dp.callback_query(F.data == "admin_home")
 async def admin_home(callback: CallbackQuery):
     if not ADMIN_ID or str(callback.from_user.id) != ADMIN_ID:
@@ -3015,13 +3025,17 @@ async def gift_redeem(callback: CallbackQuery):
     )
     await remember_bot_message(callback.message.chat.id, callback.message.message_id)
     try:
-        await bot.send_message(
+        buyer_notice = await bot.send_message(
             gift["buyer_tg_id"],
             f"🎁 Твой подарок KYLE VPN активирован!\n"
             f"Получатель: <code>{callback.from_user.id}</code>\n"
             f"Тариф: <b>{escape(tariff['name'])}</b>",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="Ок", callback_data="home_delete_notice")
+            ]]),
             parse_mode="HTML"
         )
+        await remember_bot_message(gift["buyer_tg_id"], buyer_notice.message_id)
     except Exception as exc:
         print(f"Gift buyer notification failed: {str(exc)[:160]}")
     await callback.answer("Подарок активирован!")
