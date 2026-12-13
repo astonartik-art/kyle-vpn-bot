@@ -994,8 +994,14 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
                  if isinstance(item, dict) and item.get("email") == email),
                 None
             )
-            if not verified_client or str(verified_client.get("id")) != client_uuid:
-                raise RuntimeError("3X-UI не подтвердил замену UUID; новый ключ не выдан.")
+            if (
+                not verified_client
+                or str(verified_client.get("id")) != client_uuid
+                or (verified_client.get("flow") or "") != (client_flow or "")
+            ):
+                raise RuntimeError(
+                    "3X-UI не подтвердил UUID и Flow нового подключения; ключ не выдан."
+                )
     else:
         client_uuid = str(uuid.uuid4())
         client_flow = XUI_FLOW
