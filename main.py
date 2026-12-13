@@ -4850,17 +4850,8 @@ async def connection(callback: CallbackQuery):
         )
         keyboard_rows = []
         if active and vpn_link and PUBLIC_BASE_URL:
-            # HAPP accepts its subscription URL through the happ:// scheme.
-            # Put that deep link directly on the Telegram button so users do
-            # not have to pass through an intermediate browser page.
-            happ_subscription_url = build_happ_subscription_url(callback.from_user.id)
-            happ_import_payload = quote(happ_subscription_url, safe=":/?&=@")
-            happ_deep_link = f"happ://add/{happ_import_payload}"
-            keyboard_rows.append([
-                InlineKeyboardButton(text="🚀 HAPP", url=happ_deep_link)
-            ])
-
             for app_key, app_title in (
+                ("happ", "🚀 HAPP"),
                 ("incy", "🔗 INCY"),
                 ("hitwave", "📡 HITWAVE")
             ):
