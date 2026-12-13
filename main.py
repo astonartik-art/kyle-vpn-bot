@@ -1220,7 +1220,7 @@ async def start(message: Message):
                 "🎁 <b>ТЕБЕ ПОДАРИЛИ KYLE VPN!</b>\n"
                 " ━━━━━━━━━━━━━ \n"
                 f"📦 Подписка: <b>{escape(tariff.get('name', 'VPN'))}</b>\n"
-                "Открой раздел «Подарки», чтобы посмотреть доступные действия.",
+                "Нажми «Активировать подарок», чтобы добавить подарочный срок к своей подписке.",
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                     [InlineKeyboardButton(text="🎁 Активировать подарок", callback_data=f"gift_redeem_{gift_code}")],
                     [
