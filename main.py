@@ -9,6 +9,8 @@ import asyncssh
 from aiohttp import web
 import json
 import base64
+from cryptography.hazmat.primitives.asymmetric.serialization import Encoding, PublicFormat
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 import uuid
 import hmac
 import hashlib
@@ -929,6 +931,19 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
     names = reality.get("serverNames") or []
     short_ids = reality.get("shortIds") or []
     public_key = settings.get("publicKey") or reality.get("publicKey")
+    # 3X-UI/Xray may store only the Reality private key in the inbound.
+    # Derive the matching public key locally instead of requiring a saved publicKey field.
+    if not public_key and reality.get("privateKey"):
+        try:
+            private_raw = base64.urlsafe_b64decode(
+                reality["privateKey"] + "=" * (-len(reality["privateKey"]) % 4)
+            )
+            public_raw = X25519PrivateKey.from_private_bytes(private_raw).public_key().public_bytes(
+                Encoding.Raw, PublicFormat.Raw
+            )
+            public_key = base64.urlsafe_b64encode(public_raw).decode("ascii").rstrip("=")
+        except Exception as exc:
+            raise RuntimeError("Не удалось вычислить публичный Reality-ключ из privateKey") from exc
     sni = (names[0] if names else "") or settings.get("serverName")
     short_id = short_ids[0] if short_ids else ""
     fingerprint = settings.get("fingerprint") or "chrome"
