@@ -7076,14 +7076,46 @@ async def happ_subscription(request):
     if not vpn_link:
         raise web.HTTPServiceUnavailable(text=error or "Не удалось получить VPN-ключ.")
 
-    # Standard Happ subscriptions are Base64-encoded lists of share links.
-    body = base64.b64encode(vpn_link.encode("utf-8")).decode("ascii")
+    # Happ accepts subscription metadata both in HTTP headers and as
+    # comment directives in the decoded subscription body.
+    # This account uses an unlimited traffic plan (total=0).
+    upload = 0
+    download = 0
+    try:
+        traffic_result = await xui_request(
+            "GET", f"inbounds/getClientTraffics/{quote(f'kyle_{tg_id}', safe='')}"
+        )
+        traffic = traffic_result.get("obj") or {}
+        if isinstance(traffic, dict):
+            upload = max(0, int(traffic.get("up") or 0))
+            download = max(0, int(traffic.get("down") or 0))
+    except Exception as exc:
+        # Traffic counters are informational; never make a valid subscription
+        # unavailable because a particular 3X-UI build lacks this endpoint.
+        print(f"HAPP traffic lookup failed for {tg_id}: {str(exc)[:180]}")
+
+    expire_ts = int(expiry.timestamp())
+    userinfo = (
+        f"upload={upload}; download={download}; total=0; expire={expire_ts}"
+    )
+    title = "KYLE VPN | Premium"
+    update_interval_hours = 24
+
+    subscription_text = "\n".join((
+        f"#profile-title: {title}",
+        f"#profile-update-interval: {update_interval_hours}",
+        f"#subscription-userinfo: {userinfo}",
+        vpn_link,
+    ))
+    body = base64.b64encode(subscription_text.encode("utf-8")).decode("ascii")
     return web.Response(
         text=body,
-        content_type="text/plain",
+        content_type="text/plain; charset=utf-8",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",
-            "profile-title": "KYLE VPN | Premium",
+            "profile-title": title,
+            "profile-update-interval": str(update_interval_hours),
+            "subscription-userinfo": userinfo,
         }
     )
 
