@@ -2554,9 +2554,8 @@ async def trial(callback: CallbackQuery):
 
     vpn_link, vpn_error = await vpn_link_or_error(callback.from_user.id, end)
     vpn_details = (
-        "\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
-        f"<code>{escape(vpn_link)}</code>\n"
-        "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+        "\n\n📱 Для подключения открой «Мои подключения» и выбери нужное приложение.\n"
+        "Для HAPP используй кнопку импорта подписки. Не добавляй одновременно и подписку, и ручной ключ — появятся дубли."
         if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку подключения')}"
     )
 
@@ -3686,9 +3685,8 @@ async def bonus_confirm(callback: CallbackQuery):
         f"💰 Остаток бонусов: <b>{new_balance} ₽</b>\n"
         f"📅 Подписка действует до: <b>{format_date(end.isoformat())}</b>\n\n"
         "🟢 <b>VPN ДОСТУП АКТИВИРОВАН!</b>\n"
-        "🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
-        f"<code>{escape(vpn_link)}</code>\n\n"
-        "Нажми на ключ, чтобы скопировать его, затем добавь в Happ, INCY или V2Ray. 🚀"
+        "📱 <b>КАК ПОДКЛЮЧИТЬСЯ:</b>\n"
+        "Открой «Мои подключения» и выбери HAPP. Используй импорт подписки — не добавляй тот же ключ вручную, иначе появится дубль. 🚀"
     )
     await callback.message.answer(
         success_text,
@@ -4287,9 +4285,8 @@ async def successful_payment(message: Message):
         print(f"VPN link generation failed after payment for {message.from_user.id}: {str(exc)[:200]}")
         vpn_link, vpn_error = None, "Подписка активирована, но ссылку подключения не удалось получить. Открой профиль или обратись в поддержку."
     vpn_details = (
-        "\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n"
-        f"<code>{escape(vpn_link)}</code>\n"
-        "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+        "\n\n📱 Для подключения открой «Мои подключения» и выбери нужное приложение.\n"
+        "Для HAPP используй кнопку импорта подписки. Не добавляй одновременно и подписку, и ручной ключ — появятся дубли."
         if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку подключения')}"
     )
 
@@ -4889,7 +4886,7 @@ async def connection(callback: CallbackQuery):
             )
             vpn_details = (
                 f"\n\n🔑 <b>ТВОЙ КЛЮЧ ДЛЯ ПОДКЛЮЧЕНИЯ:</b>\n<code>{escape(vpn_link)}</code>\n\n"
-                "Скопируй ключ и добавь его в Happ, INCY или V2Ray."
+                "Ключ ниже — запасной вариант для ручного импорта. Для HAPP нажми кнопку 🚀 HAPP ниже и импортируй подписку. Не используй оба способа одновременно — иначе появится дубль."
                 if vpn_link else f"\n⚠️ {escape(vpn_error or 'Не удалось получить ссылку')}"
             )
             text = (
