@@ -7107,7 +7107,8 @@ async def happ_subscription(request):
     body = base64.b64encode(subscription_text.encode("utf-8")).decode("ascii")
     return web.Response(
         text=body,
-        content_type="text/plain; charset=utf-8",
+        content_type="text/plain",
+        charset="utf-8",
         headers={
             "Cache-Control": "no-store, no-cache, must-revalidate",
             "profile-title": title,
