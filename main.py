@@ -9,7 +9,7 @@ import asyncssh
 from aiohttp import web
 import json
 import base64
-from cryptography.hazmat.primitives.asymmetric.serialization import Encoding, PublicFormat
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 import uuid
 import hmac
