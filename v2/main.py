@@ -327,6 +327,8 @@ async def main():
     @dp.pre_checkout_query()
     async def pre_checkout(query: PreCheckoutQuery):
         try:
+            if not query.invoice_payload.startswith("kyle-v2:"):
+                raise ValueError("Invalid invoice payload")
             payment_id = int(query.invoice_payload.split(":")[-1])
             payment = await get_payment(cfg.database_path, payment_id)
             valid = bool(
@@ -334,6 +336,8 @@ async def main():
                 and payment["status"] == "pending"
                 and payment["provider"] == "telegram_stars"
                 and payment["currency"] == "XTR"
+                and query.currency == "XTR"
+                and int(payment["amount"]) == query.total_amount
                 and payment["tg_id"] == query.from_user.id
             )
         except (ValueError, IndexError, TypeError):
@@ -346,6 +350,8 @@ async def main():
         payment_id = None
         claimed = False
         try:
+            if not sp.invoice_payload.startswith("kyle-v2:"):
+                raise ValueError("Invalid invoice payload")
             payment_id = int(sp.invoice_payload.split(":")[-1])
             payment = await get_payment(cfg.database_path, payment_id)
             if not payment or payment["status"] != "pending" or payment["provider"] != "telegram_stars":
