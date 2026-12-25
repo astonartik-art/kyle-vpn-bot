@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -105,6 +105,39 @@ async def main():
             await complete_gift(cfg.database_path, parts[1].strip(), False)
             log.exception("Gift activation provisioning failed")
             await message.answer("Не удалось выдать подключение. Попробуй активировать код ещё раз или напиши в поддержку.")
+
+    @dp.message(Command("bonus_give"))
+    async def bonus_give(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 3 or not parts[1].isdigit() or not parts[2].lstrip("-").isdigit():
+            await message.answer("Формат: /bonus_give TG_ID СУММА")
+            return
+        amount = int(parts[2])
+        if amount == 0 or abs(amount) > 100000:
+            await message.answer("Сумма должна быть от -100000 до 100000, кроме нуля.")
+            return
+        ok = await admin_add_balance(cfg.database_path, int(parts[1]), amount)
+        await message.answer("Баланс обновлён." if ok else "Пользователь не найден.")
+
+    @dp.message(Command("promo_create"))
+    async def promo_create_admin(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 4 or not parts[2].isdigit() or not parts[3].isdigit():
+            await message.answer("Формат: /promo_create КОД БОНУС_₽ ЛИМИТ")
+            return
+        code, amount, limit = parts[1].upper(), int(parts[2]), int(parts[3])
+        if not code.isalnum() or not 1 <= amount <= 100000 or not 1 <= limit <= 100000:
+            await message.answer("Код — буквы/цифры; бонус и лимит должны быть положительными.")
+            return
+        try:
+            await create_promo(cfg.database_path, code, amount, limit)
+            await message.answer(f"Промокод {code} создан: +{amount} ₽, активаций: {limit}.")
+        except Exception:
+            await message.answer("Не удалось создать промокод: возможно, такой код уже существует.")
 
     @dp.message(Command("gift_create"))
     async def gift_create_admin(message: Message):
