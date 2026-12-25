@@ -33,6 +33,7 @@ async def main():
              InlineKeyboardButton(text="Профиль", callback_data="profile")],
             [InlineKeyboardButton(text="Подключение", callback_data="connect"),
              InlineKeyboardButton(text="Информация", callback_data="info")],
+            [InlineKeyboardButton(text="Подарки / Бонусы", callback_data="gifts")],
             [InlineKeyboardButton(text="Поддержка", url=f"https://t.me/{cfg.support_username.lstrip('@')}")],
         ])
 
@@ -188,6 +189,23 @@ async def main():
             log.exception("Connection screen failed for tg_id=%s", call.from_user.id)
             await call.answer("Не удалось получить ключ. Напиши в поддержку.", show_alert=True)
             return
+        await call.answer()
+
+    @dp.callback_query(F.data == "gifts")
+    async def gifts_info(call: CallbackQuery):
+        await call.message.edit_text(
+            "<b>ПОДАРКИ И БОНУСЫ</b>\n\n"
+            "🎁 Активировать подарок: отправь команду /gift КОД\n"
+            "🎟 Промокод: /promo КОД\n"
+            "💰 Ежедневный бонус: +5 ₽ в профиле\n"
+            "🎰 Рулетка: один раз в день в профиле\n"
+            "👥 Приглашай друзей — получай 10 ₽ за регистрацию и 20 ₽ после их первой покупки.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Открыть профиль", callback_data="profile")],
+                [InlineKeyboardButton(text="Назад", callback_data="home")]
+            ])
+        )
         await call.answer()
 
     @dp.callback_query(F.data == "info")
