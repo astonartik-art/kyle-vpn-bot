@@ -410,3 +410,33 @@ async def refund_balance_payment(path: str, payment_id: int):
         await db.execute("UPDATE payments SET status='failed' WHERE id=? AND status='processing'", (payment_id,))
         await db.commit()
         return True
+
+
+async def finalize_gift_and_grant(path: str, code: str, recipient_tg_id: int,
+                                  plan_code: str, days: int, vless_uuid: str, expires_at):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute(
+            "SELECT status,recipient_tg_id FROM gifts WHERE code=?",
+            (code,)
+        )
+        gift = await cur.fetchone()
+        if not gift or gift["status"] != "processing" or gift["recipient_tg_id"] != recipient_tg_id:
+            await db.rollback()
+            raise RuntimeError("Gift is not reserved for this recipient")
+        now = datetime.now(timezone.utc)
+        await db.execute(
+            "UPDATE subscriptions SET status='expired' WHERE tg_id=? AND status='active'",
+            (recipient_tg_id,)
+        )
+        await db.execute(
+            """INSERT INTO subscriptions(tg_id,plan_code,starts_at,expires_at,status,vless_uuid)
+               VALUES(?,?,?,?, 'active', ?)""",
+            (recipient_tg_id,plan_code,now.isoformat(),expires_at.isoformat(),vless_uuid)
+        )
+        await db.execute(
+            "UPDATE gifts SET status='activated' WHERE code=? AND status='processing'",
+            (code,)
+        )
+        await db.commit()
