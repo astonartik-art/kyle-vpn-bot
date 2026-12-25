@@ -30,7 +30,8 @@ async def main():
             [InlineKeyboardButton(text="Тарифы", callback_data="plans"),
              InlineKeyboardButton(text="Профиль", callback_data="profile")],
             [InlineKeyboardButton(text="Подключение", callback_data="connect"),
-             InlineKeyboardButton(text="Поддержка", url=f"https://t.me/{cfg.support_username.lstrip('@')}")],
+             InlineKeyboardButton(text="Информация", callback_data="info")],
+            [InlineKeyboardButton(text="Поддержка", url=f"https://t.me/{cfg.support_username.lstrip('@')}")],
         ])
 
     @dp.message(CommandStart())
@@ -54,6 +55,53 @@ async def main():
     @dp.callback_query(F.data == "home")
     async def home(call: CallbackQuery):
         await call.message.edit_text("<b>KYLE VPN</b>", reply_markup=menu(), parse_mode="HTML")
+        await call.answer()
+
+    @dp.callback_query(F.data == "connect")
+    async def connect(call: CallbackQuery):
+        sub = await get_subscription(cfg.database_path, call.from_user.id)
+        if not sub:
+            await call.answer("Активная подписка не найдена", show_alert=True)
+            return
+        expiry = datetime.fromisoformat(sub["expires_at"])
+        if expiry.tzinfo is None:
+            expiry = expiry.replace(tzinfo=timezone.utc)
+        if expiry <= datetime.now(timezone.utc):
+            await call.answer("Срок подписки закончился", show_alert=True)
+            return
+        try:
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(call.from_user.id, expiry)
+            await call.message.edit_text(
+                "<b>ТВОЁ ПОДКЛЮЧЕНИЕ KYLE VPN</b>\n\n"
+                "Скопируй ключ и добавь его в HAPP, INCY или HitWave.\n"
+                "До 3 одновременных подключений.\n\n"
+                f"<code>{key}</code>",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                    [InlineKeyboardButton(text="Назад", callback_data="home")]
+                ])
+            )
+        except Exception:
+            log.exception("Connection screen failed for tg_id=%s", call.from_user.id)
+            await call.answer("Не удалось получить ключ. Напиши в поддержку.", show_alert=True)
+            return
+        await call.answer()
+
+    @dp.callback_query(F.data == "info")
+    async def info(call: CallbackQuery):
+        await call.message.edit_text(
+            "<b>KYLE VPN · ИНФОРМАЦИЯ</b>\n\n"
+            "• До 3 одновременных подключений.\n"
+            "• Поддерживаются HAPP, INCY и HitWave.\n"
+            "• Если автоматический импорт не сработал, используй ручное копирование VLESS-ключа.\n"
+            "• По вопросам оплаты и подключения: @"
+            + cfg.support_username.lstrip("@"),
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Назад", callback_data="home")]
+            ])
+        )
         await call.answer()
 
     @dp.callback_query(F.data == "profile")
