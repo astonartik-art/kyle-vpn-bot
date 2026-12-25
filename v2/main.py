@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -66,8 +66,6 @@ async def main():
     async def daily_bonus(call: CallbackQuery):
         ok = await claim_daily_bonus(cfg.database_path, call.from_user.id)
         await call.answer("Начислено +5 ₽!" if ok else "Сегодня бонус уже получен.", show_alert=True)
-        if ok:
-            await profile(call)
 
     @dp.message(Command("promo"))
     async def promo(message: Message):
@@ -279,6 +277,8 @@ async def main():
     @dp.message(F.successful_payment)
     async def successful_payment(message: Message):
         sp = message.successful_payment
+        payment_id = None
+        claimed = False
         try:
             payment_id = int(sp.invoice_payload.split(":")[-1])
             payment = await get_payment(cfg.database_path, payment_id)
@@ -288,6 +288,7 @@ async def main():
                 raise RuntimeError("Stars payment user mismatch")
             if not await claim_payment(cfg.database_path, payment_id, "telegram_stars"):
                 raise RuntimeError("Stars payment was already claimed")
+            claimed = True
             code = payment["plan_code"]
             tg_id = payment["tg_id"]
             plan = PLANS[code]
@@ -303,8 +304,10 @@ async def main():
             await reward_referrer_purchase(cfg.database_path, tg_id)
             await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
+            if claimed and payment_id is not None:
+                await release_payment_claim(cfg.database_path, payment_id)
             log.exception("Stars fulfillment failed")
-            await message.answer("Оплата получена, но выдача подключения требует проверки поддержки. Не оплачивай повторно.")
+            await message.answer("Оплата получена, но выдача подключения не завершилась. Заявка доступна для безопасной повторной обработки; не оплачивай повторно.")
 
     @dp.message(Command("admin"))
     async def admin(message: Message):
@@ -349,8 +352,9 @@ async def main():
             )
             await message.answer(f"Заявка #{payment_id} подтверждена, ключ выдан.")
         except Exception:
+            await release_payment_claim(cfg.database_path, payment_id)
             log.exception("Manual payment fulfillment failed: payment_id=%s", payment_id)
-            await message.answer("Не удалось выдать ключ. Заявка осталась на проверке; повторно подтверждать не нужно.")
+            await message.answer("Не удалось выдать ключ. Заявка возвращена в ожидание; после устранения ошибки её можно подтвердить повторно.")
 
     health_app = web.Application()
     health_app.router.add_get("/health", lambda request: web.json_response({"status": "ok", "service": "kyle-vpn-v2"}))
