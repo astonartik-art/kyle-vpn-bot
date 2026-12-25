@@ -239,6 +239,15 @@ async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, pla
             cashback = int(payment["amount"] * 0.05)
             if cashback:
                 await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (cashback,tg_id))
+        cur = await db.execute(
+            "UPDATE referrals SET purchase_reward_paid=1 WHERE referred_tg_id=? AND purchase_reward_paid=0",
+            (tg_id,)
+        )
+        if cur.rowcount == 1:
+            cur = await db.execute("SELECT inviter_tg_id FROM referrals WHERE referred_tg_id=?", (tg_id,))
+            inviter = await cur.fetchone()
+            if inviter:
+                await db.execute("UPDATE users SET balance_rub=balance_rub+20 WHERE tg_id=?", (inviter[0],))
         await db.commit()
     return expires
 
@@ -528,6 +537,15 @@ async def create_gift_from_balance(path: str, owner_tg_id: int, plan_code: str,
                VALUES(?,?,?,'BAL','balance_gift',?,'paid',?,?)""",
             (owner_tg_id,plan_code,amount,gift_code,now,now)
         )
+        cur = await db.execute(
+            "UPDATE referrals SET purchase_reward_paid=1 WHERE referred_tg_id=? AND purchase_reward_paid=0",
+            (owner_tg_id,)
+        )
+        if cur.rowcount == 1:
+            cur = await db.execute("SELECT inviter_tg_id FROM referrals WHERE referred_tg_id=?", (owner_tg_id,))
+            inviter = await cur.fetchone()
+            if inviter:
+                await db.execute("UPDATE users SET balance_rub=balance_rub+20 WHERE tg_id=?", (inviter[0],))
         await db.commit()
         return gift_code
 
