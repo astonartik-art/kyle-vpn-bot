@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, set_payment_charge_id, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -470,6 +470,7 @@ async def main():
             if not await claim_payment(cfg.database_path, payment_id, "telegram_stars"):
                 raise RuntimeError("Stars payment was already claimed")
             claimed = True
+            await set_payment_charge_id(cfg.database_path, payment_id, sp.telegram_payment_charge_id)
             code = payment["plan_code"]
             tg_id = payment["tg_id"]
             plan = PLANS[code]
@@ -484,10 +485,8 @@ async def main():
             )
                         await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
-            if claimed and payment_id is not None:
-                await release_payment_claim(cfg.database_path, payment_id)
-            log.exception("Stars fulfillment failed")
-            await message.answer("Оплата получена, но выдача подключения не завершилась. Заявка доступна для безопасной повторной обработки; не оплачивай повторно.")
+            log.exception("Stars fulfillment failed; payment_id=%s claimed=%s", payment_id, claimed)
+            await message.answer("Оплата получена, но выдача подключения требует проверки. Платёж сохранён для восстановления; не оплачивай повторно.")
 
     @dp.message(Command("admin"))
     async def admin(message: Message):
@@ -496,7 +495,7 @@ async def main():
         await message.answer(
             "<b>АДМИН-ПАНЕЛЬ KYLE VPN</b>\n\n"
             "Команды:\n"
-            "/approve ID — подтвердить перевод\n"
+            "/approve ID — подтвердить перевод\n/payment_recover ID — восстановить выданный, но не завершённый платёж\n"
             "/bonus_give TG_ID СУММА — изменить баланс\n"
             "/gift_create 1m|3m|12m — создать подарок\n"
             "/promo_create КОД БОНУС ЛИМИТ — создать промокод",
@@ -541,6 +540,40 @@ async def main():
              InlineKeyboardButton(text="Заявки", callback_data="admin:pending")]
         ]))
         await call.answer()
+
+    @dp.message(Command("payment_recover"))
+    async def payment_recover(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            await message.answer("Формат: /payment_recover PAYMENT_ID")
+            return
+        payment_id = int(parts[1])
+        payment = await get_payment(cfg.database_path, payment_id)
+        if not payment or payment["status"] != "processing":
+            await message.answer("Платёж не найден или не требует восстановления.")
+            return
+        plan = PLANS.get(payment["plan_code"])
+        if not plan:
+            await message.answer("Тариф платежа не найден. Нужна ручная проверка.")
+            return
+        try:
+            expiry = await calculate_expiry(cfg.database_path, payment["tg_id"], plan["days"])
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(payment["tg_id"], expiry)
+            charge_id = payment["provider_charge_id"] or f"recovered-{payment_id}"
+            await finalize_payment_and_grant(
+                cfg.database_path, payment_id, payment["tg_id"], payment["plan_code"],
+                plan["days"], key.split("@",1)[0].split("://",1)[-1], charge_id, expiry
+            )
+            await bot.send_message(
+                payment["tg_id"], f"Подключение восстановлено!\n\n<code>{key}</code>", parse_mode="HTML"
+            )
+            await message.answer(f"Платёж #{payment_id} восстановлен.")
+        except Exception:
+            log.exception("Payment recovery failed: payment_id=%s", payment_id)
+            await message.answer("Восстановление не удалось. Платёж оставлен в обработке; повтори позже.")
 
     @dp.message(Command("approve"))
     async def approve(message: Message):
