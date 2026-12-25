@@ -124,3 +124,10 @@ async def grant_subscription(path: str, tg_id: int, plan_code: str, days: int, v
         )
         await db.commit()
         return expires
+
+async def get_payment(path: str, payment_id: int):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM payments WHERE id=?", (payment_id,))
+        row = await cur.fetchone()
+        return dict(row) if row else None
