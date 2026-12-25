@@ -90,7 +90,7 @@ async def record_paid_payment(path: str, payment_id: int, charge_id: str = ""):
     async with aiosqlite.connect(path) as db:
         await db.execute(
             """UPDATE payments SET status='paid', provider_charge_id=?, paid_at=?
-               WHERE id=? AND status='pending'""",
+               WHERE id=? AND status IN ('pending','processing')""",
             (charge_id or None, now_iso(), payment_id)
         )
         await db.commit()
