@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -61,6 +61,14 @@ async def main():
     async def home(call: CallbackQuery):
         await call.message.edit_text("<b>KYLE VPN</b>", reply_markup=menu(), parse_mode="HTML")
         await call.answer()
+
+    @dp.callback_query(F.data == "roulette")
+    async def roulette(call: CallbackQuery):
+        prize = await spin_roulette(cfg.database_path, call.from_user.id)
+        if prize is None:
+            await call.answer("Рулетка уже использована сегодня.", show_alert=True)
+        else:
+            await call.answer(f"Тебе выпало: +{prize} ₽!", show_alert=True)
 
     @dp.callback_query(F.data == "daily")
     async def daily_bonus(call: CallbackQuery):
@@ -208,11 +216,13 @@ async def main():
             expiry = datetime.fromisoformat(sub["expires_at"])
             status = f"Подписка активна до: {expiry.astimezone(timezone.utc).strftime('%d.%m.%Y %H:%M UTC')}"
         text = (f"{status}\nБаланс: {data['balance_rub']} ₽\n"
+                f"Уровень: {data['tier']} · покупок: {data['paid_purchases']}\n"
                 f"Приглашено друзей: {data['referrals']}\n"
                 f"Твоя ссылка: https://t.me/{(await bot.get_me()).username}?start=ref_{call.from_user.id}")
         await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="К тарифам", callback_data="plans")],
-            [InlineKeyboardButton(text="Ежедневный бонус +5 ₽", callback_data="daily")],
+            [InlineKeyboardButton(text="Ежедневный бонус +5 ₽", callback_data="daily"),
+             InlineKeyboardButton(text="Рулетка", callback_data="roulette")],
             [InlineKeyboardButton(text="Назад", callback_data="home")]
         ]))
         await call.answer()
