@@ -9,7 +9,7 @@ from db import (
     init_db, upsert_user, create_payment, claim_payment,
     finalize_payment_and_grant, get_subscription, get_profile_data,
     claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
-    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette, attach_referral, reward_referrer_purchase, create_gift_from_balance,
+    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette, attach_referral, reward_referrer_purchase, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim,
 )
 
 
@@ -85,6 +85,20 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(profile["balance_rub"], 51)
         gift = await activate_gift(self.path, "PAIDGIFT1", 202)
         self.assertIsNotNone(gift)
+
+    async def test_trial_is_one_time_and_finalizes_subscription(self):
+        from datetime import datetime, timedelta, timezone
+        self.assertTrue(await claim_trial(self.path, 101))
+        self.assertFalse(await claim_trial(self.path, 101))
+        expiry = datetime.now(timezone.utc) + timedelta(hours=24)
+        await finalize_trial(self.path, 101, "trial-uuid", expiry)
+        self.assertFalse(await claim_trial(self.path, 101))
+        sub = await get_subscription(self.path, 101)
+        self.assertEqual(sub["plan_code"], "trial")
+        self.assertEqual(sub["vless_uuid"], "trial-uuid")
+        self.assertTrue(await claim_trial(self.path, 202))
+        await release_trial_claim(self.path, 202)
+        self.assertTrue(await claim_trial(self.path, 202))
 
     async def test_gift_code_can_only_be_reserved_once(self):
         await create_gift(self.path, "GIFT123", 101, "1m")
