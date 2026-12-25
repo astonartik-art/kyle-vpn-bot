@@ -245,6 +245,7 @@ async def main():
         if not created:
             await call.answer("Недостаточно средств на балансе.", show_alert=True)
             return
+        await reward_referrer_purchase(cfg.database_path, call.from_user.id)
         await call.message.edit_text(
             f"<b>Подарок куплен 🎁</b>\nТариф: {plan['title']}\nКод: <code>{created}</code>\n\n"
             "Отправь этот код другу. Он активирует его командой /gift КОД.",
