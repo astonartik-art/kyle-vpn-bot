@@ -10,12 +10,17 @@ on:
     paths:
       - "v2/**"
 jobs:
-  syntax:
+  checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install test dependency
+        run: python -m pip install aiosqlite
       - name: Compile V2 Python files
-        run: python -m py_compile v2/config.py v2/db.py v2/xui.py v2/main.py
+        run: python -m py_compile v2/config.py v2/db.py v2/xui.py v2/main.py v2/test_db.py
+      - name: Run database regression tests
+        working-directory: v2
+        run: python -m unittest -v test_db.py
