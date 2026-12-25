@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -385,7 +385,54 @@ async def main():
     async def admin(message: Message):
         if message.from_user.id != cfg.admin_id:
             return
-        await message.answer("Админ-панель KYLE VPN\nКоманда: /approve PAYMENT_ID")
+        await message.answer(
+            "<b>АДМИН-ПАНЕЛЬ KYLE VPN</b>\n\n"
+            "Команды:\n"
+            "/approve ID — подтвердить перевод\n"
+            "/bonus_give TG_ID СУММА — изменить баланс\n"
+            "/gift_create 1m|3m|12m — создать подарок\n"
+            "/promo_create КОД БОНУС ЛИМИТ — создать промокод",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Статистика", callback_data="admin:stats"),
+                 InlineKeyboardButton(text="Заявки", callback_data="admin:pending")]
+            ])
+        )
+
+    @dp.callback_query(F.data.startswith("admin:"))
+    async def admin_actions(call: CallbackQuery):
+        if call.from_user.id != cfg.admin_id:
+            await call.answer("Нет доступа", show_alert=True)
+            return
+        action = call.data.split(":",1)[1]
+        if action == "stats":
+            stats = await get_admin_stats(cfg.database_path)
+            text = (
+                "<b>СТАТИСТИКА KYLE VPN</b>\n"
+                f"Пользователей: {stats['users']}\n"
+                f"Активных подписок: {stats['active_subscriptions']}\n"
+                f"Ожидают оплаты: {stats['pending_payments']}\n"
+                f"Оборот RUB: {stats['rub_turnover']} ₽"
+            )
+        elif action == "pending":
+            rows = await get_pending_manual_payments(cfg.database_path)
+            text = "<b>ОЖИДАЮЩИЕ ПЕРЕВОДЫ</b>\n"
+            if rows:
+                text += "\n".join(
+                    f"#{row['id']} · TG {row['tg_id']} · {row['plan_code']} · {row['amount']} ₽"
+                    for row in rows
+                )
+                text += "\n\nПодтверждение: /approve ID"
+            else:
+                text += "\nНет ожидающих заявок."
+        else:
+            await call.answer("Раздел не найден", show_alert=True)
+            return
+        await call.message.edit_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="Статистика", callback_data="admin:stats"),
+             InlineKeyboardButton(text="Заявки", callback_data="admin:pending")]
+        ]))
+        await call.answer()
 
     @dp.message(Command("approve"))
     async def approve(message: Message):
