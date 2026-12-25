@@ -4,6 +4,7 @@ This is an isolated rewrite branch. It does not replace the current production e
 
 ## Implemented in this branch
 - Telegram bot menu, tariffs, profile and connection screen.
+- One-time 24-hour trial access via `/trial`.
 - Telegram Stars, manual transfer approval, and internal balance payments.
 - VLESS + REALITY client provisioning through the 3X-UI v3 clients API.
 - Separate SQLite database path: `/app/data/kyle_vpn_v2.db`.
