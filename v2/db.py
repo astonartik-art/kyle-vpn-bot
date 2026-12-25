@@ -42,6 +42,30 @@ CREATE TABLE IF NOT EXISTS gifts (
     recipient_tg_id INTEGER,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS referrals (
+    referred_tg_id INTEGER PRIMARY KEY,
+    inviter_tg_id INTEGER NOT NULL,
+    signup_reward_paid INTEGER NOT NULL DEFAULT 0,
+    purchase_reward_paid INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS daily_claims (
+    tg_id INTEGER PRIMARY KEY,
+    claimed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS promo_codes (
+    code TEXT PRIMARY KEY,
+    bonus_rub INTEGER NOT NULL,
+    max_uses INTEGER NOT NULL,
+    uses INTEGER NOT NULL DEFAULT 0,
+    expires_at TEXT
+);
+CREATE TABLE IF NOT EXISTS promo_redemptions (
+    code TEXT NOT NULL,
+    tg_id INTEGER NOT NULL,
+    redeemed_at TEXT NOT NULL,
+    PRIMARY KEY(code,tg_id)
+);
 """
 
 def now_iso():
@@ -202,3 +226,102 @@ async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, pla
             raise RuntimeError("Payment finalization race")
         await db.commit()
     return expires
+
+
+async def attach_referral(path: str, inviter_tg_id: int, referred_tg_id: int):
+    if inviter_tg_id == referred_tg_id:
+        return False
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute("SELECT tg_id FROM users WHERE tg_id=?", (inviter_tg_id,))
+        if not await cur.fetchone():
+            return False
+        cur = await db.execute("SELECT referred_tg_id FROM referrals WHERE referred_tg_id=?", (referred_tg_id,))
+        if await cur.fetchone():
+            return False
+        await db.execute("INSERT INTO referrals(referred_tg_id,inviter_tg_id,created_at) VALUES(?,?,?)",
+                         (referred_tg_id,inviter_tg_id,now_iso()))
+        await db.execute("UPDATE users SET balance_rub=balance_rub+10 WHERE tg_id=?", (inviter_tg_id,))
+        await db.execute("UPDATE referrals SET signup_reward_paid=1 WHERE referred_tg_id=?", (referred_tg_id,))
+        await db.commit()
+        return True
+
+
+async def reward_referrer_purchase(path: str, referred_tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute("SELECT inviter_tg_id,purchase_reward_paid FROM referrals WHERE referred_tg_id=?", (referred_tg_id,))
+        row = await cur.fetchone()
+        if not row or row[1]:
+            return False
+        await db.execute("UPDATE users SET balance_rub=balance_rub+20 WHERE tg_id=?", (row[0],))
+        await db.execute("UPDATE referrals SET purchase_reward_paid=1 WHERE referred_tg_id=? AND purchase_reward_paid=0", (referred_tg_id,))
+        await db.commit()
+        return True
+
+
+async def get_profile_data(path: str, tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT balance_rub FROM users WHERE tg_id=?", (tg_id,))
+        user = await cur.fetchone()
+        cur = await db.execute("SELECT COUNT(*) AS n FROM referrals WHERE inviter_tg_id=?", (tg_id,))
+        refs = await cur.fetchone()
+        return {"balance_rub": user["balance_rub"] if user else 0, "referrals": refs["n"] if refs else 0}
+
+
+async def claim_daily_bonus(path: str, tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute("SELECT claimed_at FROM daily_claims WHERE tg_id=?", (tg_id,))
+        row = await cur.fetchone()
+        now = datetime.now(timezone.utc)
+        if row:
+            previous = datetime.fromisoformat(row[0])
+            if previous.date() == now.date():
+                return False
+            await db.execute("UPDATE daily_claims SET claimed_at=? WHERE tg_id=?", (now.isoformat(),tg_id))
+        else:
+            await db.execute("INSERT INTO daily_claims(tg_id,claimed_at) VALUES(?,?)", (tg_id,now.isoformat()))
+        await db.execute("UPDATE users SET balance_rub=balance_rub+5 WHERE tg_id=?", (tg_id,))
+        await db.commit()
+        return True
+
+
+async def redeem_promo(path: str, tg_id: int, code: str):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM promo_codes WHERE code=?", (code.upper(),))
+        promo = await cur.fetchone()
+        if not promo or promo["uses"] >= promo["max_uses"]:
+            return False
+        if promo["expires_at"] and datetime.fromisoformat(promo["expires_at"]) <= datetime.now(timezone.utc):
+            return False
+        try:
+            await db.execute("INSERT INTO promo_redemptions(code,tg_id,redeemed_at) VALUES(?,?,?)",
+                             (code.upper(),tg_id,now_iso()))
+        except aiosqlite.IntegrityError:
+            return False
+        await db.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?", (code.upper(),))
+        await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (promo["bonus_rub"],tg_id))
+        await db.commit()
+        return True
+
+
+async def create_gift(path: str, code: str, owner_tg_id: int, plan_code: str):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("INSERT INTO gifts(code,owner_tg_id,plan_code,created_at) VALUES(?,?,?,?)",
+                         (code,owner_tg_id,plan_code,now_iso()))
+        await db.commit()
+
+
+async def activate_gift(path: str, code: str, recipient_tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT * FROM gifts WHERE code=? AND status='pending'", (code,))
+        gift = await cur.fetchone()
+        if not gift or gift["owner_tg_id"] == recipient_tg_id:
+            return None
+        cur = await db.execute("UPDATE gifts SET status='activated',recipient_tg_id=? WHERE code=? AND status='pending'",
+                               (recipient_tg_id,code))
+        if cur.rowcount != 1:
+            return None
+        await db.commit()
+        return dict(gift)
