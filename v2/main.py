@@ -7,7 +7,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice, PreCheckoutQuery
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, record_paid_payment, grant_subscription
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, record_paid_payment, grant_subscription, claim_payment, subscription_purchase_blocked
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -77,6 +77,11 @@ async def main():
         if not plan:
             await call.answer("Тариф не найден", show_alert=True)
             return
+        blocked = await subscription_purchase_blocked(cfg.database_path, call.from_user.id)
+        if blocked:
+            days = max(1, int(blocked.total_seconds() // 86400))
+            await call.answer(f"Продление будет доступно за 3 дня до окончания. Осталось примерно {days} дн.", show_alert=True)
+            return
         payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["rub"], "RUB", "manual")
         await call.message.edit_text(
             f"<b>{plan['title']}</b>\nСтоимость: {plan['rub']} ₽\n\nДля оплаты переводом напиши в поддержку: @{cfg.support_username.lstrip('@')}\nНомер заявки: <code>#{payment_id}</code>",
@@ -94,6 +99,11 @@ async def main():
         plan = PLANS.get(code)
         if not plan:
             await call.answer("Тариф не найден", show_alert=True)
+            return
+        blocked = await subscription_purchase_blocked(cfg.database_path, call.from_user.id)
+        if blocked:
+            days = max(1, int(blocked.total_seconds() // 86400))
+            await call.answer(f"Продление будет доступно за 3 дня до окончания. Осталось примерно {days} дн.", show_alert=True)
             return
         payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["stars"], "XTR", "telegram_stars")
         await bot.send_invoice(
@@ -129,6 +139,8 @@ async def main():
                 raise RuntimeError("Unknown or already processed Stars payment")
             if payment["tg_id"] != message.from_user.id:
                 raise RuntimeError("Stars payment user mismatch")
+            if not await claim_payment(cfg.database_path, payment_id, "telegram_stars"):
+                raise RuntimeError("Stars payment was already claimed")
             code = payment["plan_code"]
             tg_id = payment["tg_id"]
             plan = PLANS[code]
@@ -160,6 +172,9 @@ async def main():
         payment = await get_payment(cfg.database_path, payment_id)
         if not payment or payment["status"] != "pending" or payment["provider"] != "manual":
             await message.answer("Заявка не найдена, уже обработана или не является переводом.")
+            return
+        if not await claim_payment(cfg.database_path, payment_id, "manual"):
+            await message.answer("Заявка уже обрабатывается или была подтверждена.")
             return
         plan = PLANS.get(payment["plan_code"])
         if not plan:
