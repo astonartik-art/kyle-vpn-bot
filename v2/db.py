@@ -236,31 +236,40 @@ async def attach_referral(path: str, inviter_tg_id: int, referred_tg_id: int):
     if inviter_tg_id == referred_tg_id:
         return False
     async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
         cur = await db.execute("SELECT tg_id FROM users WHERE tg_id=?", (inviter_tg_id,))
         if not await cur.fetchone():
+            await db.rollback()
             return False
-        cur = await db.execute("SELECT referred_tg_id FROM referrals WHERE referred_tg_id=?", (referred_tg_id,))
-        if await cur.fetchone():
+        try:
+            await db.execute("INSERT INTO referrals(referred_tg_id,inviter_tg_id,created_at) VALUES(?,?,?)",
+                             (referred_tg_id,inviter_tg_id,now_iso()))
+        except aiosqlite.IntegrityError:
+            await db.rollback()
             return False
-        await db.execute("INSERT INTO referrals(referred_tg_id,inviter_tg_id,created_at) VALUES(?,?,?)",
-                         (referred_tg_id,inviter_tg_id,now_iso()))
         await db.execute("UPDATE users SET balance_rub=balance_rub+10 WHERE tg_id=?", (inviter_tg_id,))
         await db.execute("UPDATE referrals SET signup_reward_paid=1 WHERE referred_tg_id=?", (referred_tg_id,))
         await db.commit()
         return True
 
-
 async def reward_referrer_purchase(path: str, referred_tg_id: int):
     async with aiosqlite.connect(path) as db:
-        cur = await db.execute("SELECT inviter_tg_id,purchase_reward_paid FROM referrals WHERE referred_tg_id=?", (referred_tg_id,))
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute(
+            "UPDATE referrals SET purchase_reward_paid=1 WHERE referred_tg_id=? AND purchase_reward_paid=0",
+            (referred_tg_id,)
+        )
+        if cur.rowcount != 1:
+            await db.rollback()
+            return False
+        cur = await db.execute("SELECT inviter_tg_id FROM referrals WHERE referred_tg_id=?", (referred_tg_id,))
         row = await cur.fetchone()
-        if not row or row[1]:
+        if not row:
+            await db.rollback()
             return False
         await db.execute("UPDATE users SET balance_rub=balance_rub+20 WHERE tg_id=?", (row[0],))
-        await db.execute("UPDATE referrals SET purchase_reward_paid=1 WHERE referred_tg_id=? AND purchase_reward_paid=0", (referred_tg_id,))
         await db.commit()
         return True
-
 
 async def get_profile_data(path: str, tg_id: int):
     async with aiosqlite.connect(path) as db:
@@ -274,40 +283,54 @@ async def get_profile_data(path: str, tg_id: int):
 
 async def claim_daily_bonus(path: str, tg_id: int):
     async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        now = datetime.now(timezone.utc)
         cur = await db.execute("SELECT claimed_at FROM daily_claims WHERE tg_id=?", (tg_id,))
         row = await cur.fetchone()
-        now = datetime.now(timezone.utc)
-        if row:
-            previous = datetime.fromisoformat(row[0])
-            if previous.date() == now.date():
-                return False
-            await db.execute("UPDATE daily_claims SET claimed_at=? WHERE tg_id=?", (now.isoformat(),tg_id))
-        else:
-            await db.execute("INSERT INTO daily_claims(tg_id,claimed_at) VALUES(?,?)", (tg_id,now.isoformat()))
-        await db.execute("UPDATE users SET balance_rub=balance_rub+5 WHERE tg_id=?", (tg_id,))
+        if row and datetime.fromisoformat(row[0]).date() == now.date():
+            await db.rollback()
+            return False
+        await db.execute(
+            """INSERT INTO daily_claims(tg_id,claimed_at) VALUES(?,?)
+               ON CONFLICT(tg_id) DO UPDATE SET claimed_at=excluded.claimed_at""",
+            (tg_id,now.isoformat())
+        )
+        cur = await db.execute("UPDATE users SET balance_rub=balance_rub+5 WHERE tg_id=?", (tg_id,))
+        if cur.rowcount != 1:
+            await db.rollback()
+            return False
         await db.commit()
         return True
 
-
 async def redeem_promo(path: str, tg_id: int, code: str):
+    code = code.upper()
     async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
         db.row_factory = aiosqlite.Row
-        cur = await db.execute("SELECT * FROM promo_codes WHERE code=?", (code.upper(),))
+        cur = await db.execute("SELECT * FROM promo_codes WHERE code=?", (code,))
         promo = await cur.fetchone()
         if not promo or promo["uses"] >= promo["max_uses"]:
+            await db.rollback()
             return False
         if promo["expires_at"] and datetime.fromisoformat(promo["expires_at"]) <= datetime.now(timezone.utc):
+            await db.rollback()
             return False
         try:
             await db.execute("INSERT INTO promo_redemptions(code,tg_id,redeemed_at) VALUES(?,?,?)",
-                             (code.upper(),tg_id,now_iso()))
+                             (code,tg_id,now_iso()))
         except aiosqlite.IntegrityError:
+            await db.rollback()
             return False
-        await db.execute("UPDATE promo_codes SET uses=uses+1 WHERE code=?", (code.upper(),))
+        cur = await db.execute(
+            "UPDATE promo_codes SET uses=uses+1 WHERE code=? AND uses<max_uses",
+            (code,)
+        )
+        if cur.rowcount != 1:
+            await db.rollback()
+            return False
         await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (promo["bonus_rub"],tg_id))
         await db.commit()
         return True
-
 
 async def create_gift(path: str, code: str, owner_tg_id: int, plan_code: str):
     async with aiosqlite.connect(path) as db:
