@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice, PreCheckoutQuery
+from aiohttp import web
 
 from config import Config
 from db import init_db, upsert_user, get_subscription, create_payment, get_payment, record_paid_payment, grant_subscription, claim_payment, subscription_purchase_blocked
@@ -247,9 +248,20 @@ async def main():
             log.exception("Manual payment fulfillment failed: payment_id=%s", payment_id)
             await message.answer("Не удалось выдать ключ. Заявка осталась на проверке; повторно подтверждать не нужно.")
 
+    health_app = web.Application()
+    health_app.router.add_get("/health", lambda request: web.json_response({"status": "ok", "service": "kyle-vpn-v2"}))
+    runner = web.AppRunner(health_app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", cfg.port)
+    await site.start()
+
     await bot.delete_webhook(drop_pending_updates=False)
-    log.info("KYLE VPN v2 starting; database=%s", cfg.database_path)
-    await dp.start_polling(bot)
+    log.info("KYLE VPN v2 starting; database=%s; health_port=%s", cfg.database_path, cfg.port)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await runner.cleanup()
+        await bot.session.close()
 
 if __name__ == "__main__":
     asyncio.run(main())
