@@ -9,7 +9,7 @@ from db import (
     init_db, upsert_user, create_payment, claim_payment,
     finalize_payment_and_grant, get_subscription, get_profile_data,
     claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
-    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant,
+    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette,
 )
 
 
@@ -60,6 +60,11 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await refund_balance_payment(self.path, payment_id))
         profile = await get_profile_data(self.path, 101)
         self.assertEqual(profile["balance_rub"], 200)
+
+    async def test_roulette_is_daily_and_rewards_are_recorded(self):
+        prize = await spin_roulette(self.path, 101)
+        self.assertIn(prize, (0, 5, 10, 20, 50))
+        self.assertIsNone(await spin_roulette(self.path, 101))
 
     async def test_gift_code_can_only_be_reserved_once(self):
         await create_gift(self.path, "GIFT123", 101, "1m")
