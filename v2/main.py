@@ -156,7 +156,33 @@ async def main():
         if len(parts) != 2 or not parts[1].isdigit():
             await message.answer("Формат: /approve PAYMENT_ID")
             return
-        await message.answer("Ручное подтверждение будет включено после завершения платёжного контура.")
+        payment_id = int(parts[1])
+        payment = await get_payment(cfg.database_path, payment_id)
+        if not payment or payment["status"] != "pending" or payment["provider"] != "manual":
+            await message.answer("Заявка не найдена, уже обработана или не является переводом.")
+            return
+        plan = PLANS.get(payment["plan_code"])
+        if not plan:
+            await message.answer("Тариф заявки больше не существует. Ничего не изменено.")
+            return
+        try:
+            expiry = datetime.now(timezone.utc) + timedelta(days=plan["days"])
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(payment["tg_id"], expiry)
+            await record_paid_payment(cfg.database_path, payment_id, f"manual-{payment_id}")
+            await grant_subscription(
+                cfg.database_path, payment["tg_id"], payment["plan_code"],
+                plan["days"], key.split("@", 1)[0].split("://", 1)[-1]
+            )
+            await bot.send_message(
+                payment["tg_id"],
+                f"Оплата подтверждена!\n\nТвой ключ:\n<code>{key}</code>",
+                parse_mode="HTML"
+            )
+            await message.answer(f"Заявка #{payment_id} подтверждена, ключ выдан.")
+        except Exception:
+            log.exception("Manual payment fulfillment failed: payment_id=%s", payment_id)
+            await message.answer("Не удалось выдать ключ. Заявка осталась на проверке; повторно подтверждать не нужно.")
 
     await bot.delete_webhook(drop_pending_updates=False)
     log.info("KYLE VPN v2 starting; database=%s", cfg.database_path)
