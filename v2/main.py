@@ -8,7 +8,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, record_paid_payment, grant_subscription, claim_payment, subscription_purchase_blocked
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -193,11 +193,15 @@ async def main():
             code = payment["plan_code"]
             tg_id = payment["tg_id"]
             plan = PLANS[code]
+            if sp.currency != "XTR" or sp.total_amount != int(payment["amount"]):
+                raise RuntimeError("Stars amount/currency mismatch")
+            expiry = await calculate_expiry(cfg.database_path, tg_id, plan["days"])
             async with XUIClient(cfg) as xui:
-                expiry = datetime.now(timezone.utc) + timedelta(days=plan["days"])
                 key = await xui.provision(tg_id, expiry)
-            await record_paid_payment(cfg.database_path, payment_id, sp.telegram_payment_charge_id)
-            await grant_subscription(cfg.database_path, tg_id, code, plan["days"], key.split("@",1)[0].split("://",1)[-1])
+            await finalize_payment_and_grant(
+                cfg.database_path, payment_id, tg_id, code, plan["days"],
+                key.split("@",1)[0].split("://",1)[-1], sp.telegram_payment_charge_id, expiry
+            )
             await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
             log.exception("Stars fulfillment failed")
@@ -230,13 +234,13 @@ async def main():
             await message.answer("Тариф заявки больше не существует. Ничего не изменено.")
             return
         try:
-            expiry = datetime.now(timezone.utc) + timedelta(days=plan["days"])
+            expiry = await calculate_expiry(cfg.database_path, payment["tg_id"], plan["days"])
             async with XUIClient(cfg) as xui:
                 key = await xui.provision(payment["tg_id"], expiry)
-            await record_paid_payment(cfg.database_path, payment_id, f"manual-{payment_id}")
-            await grant_subscription(
-                cfg.database_path, payment["tg_id"], payment["plan_code"],
-                plan["days"], key.split("@", 1)[0].split("://", 1)[-1]
+            await finalize_payment_and_grant(
+                cfg.database_path, payment_id, payment["tg_id"], payment["plan_code"],
+                plan["days"], key.split("@", 1)[0].split("://", 1)[-1],
+                f"manual-{payment_id}", expiry
             )
             await bot.send_message(
                 payment["tg_id"],
