@@ -14,7 +14,8 @@ This is an isolated rewrite branch. It does not replace the current production e
 - Daily +5 RUB balance bonus and daily roulette (0/5/10/20/50 RUB prizes).
 - Loyalty tiers: Bronze (0–2 paid purchases), Silver (3–9), Legend (10+).
 - Promo code creation and one-time redemption per user.
-- Admin-issued gift codes with atomic activation.
+- User-purchased gift subscriptions from internal balance, subject to the 3-day active-subscription lock; admin-issued gifts are also supported.
+- Gift activation and subscription creation are committed atomically.
 - Admin commands for balance adjustment, gifts and promo codes; admin statistics and pending transfer queue.
 - Railway health endpoint at `/health`.
 
