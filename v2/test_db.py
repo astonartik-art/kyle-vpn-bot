@@ -1,0 +1,75 @@
+import os
+import sys
+import tempfile
+import unittest
+from types import SimpleNamespace
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from db import (
+    init_db, upsert_user, create_payment, claim_payment,
+    finalize_payment_and_grant, get_subscription, get_profile_data,
+    claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
+    refund_balance_payment, activate_gift, create_gift, complete_gift,
+)
+
+
+class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        handle, self.path = tempfile.mkstemp(suffix=".sqlite")
+        os.close(handle)
+        await init_db(self.path)
+        await upsert_user(self.path, SimpleNamespace(id=101, username="tester", first_name="Test"))
+        await upsert_user(self.path, SimpleNamespace(id=202, username="friend", first_name="Friend"))
+
+    async def asyncTearDown(self):
+        if os.path.exists(self.path):
+            os.unlink(self.path)
+
+    async def test_payment_claim_is_single_use_and_grant_is_atomic(self):
+        payment_id = await create_payment(self.path, 101, "1m", 149, "RUB", "manual")
+        self.assertTrue(await claim_payment(self.path, payment_id, "manual"))
+        self.assertFalse(await claim_payment(self.path, payment_id, "manual"))
+        await finalize_payment_and_grant(
+            self.path, payment_id, 101, "1m", 30, "uuid-101", "manual-test"
+        )
+        payment_id2 = await create_payment(self.path, 101, "1m", 149, "RUB", "manual")
+        self.assertTrue(await claim_payment(self.path, payment_id2, "manual"))
+        sub = await get_subscription(self.path, 101)
+        self.assertIsNotNone(sub)
+        self.assertEqual(sub["vless_uuid"], "uuid-101")
+        profile = await get_profile_data(self.path, 101)
+        self.assertEqual(profile["balance_rub"], 7)
+
+    async def test_daily_bonus_and_promo_are_not_repeatable(self):
+        self.assertTrue(await claim_daily_bonus(self.path, 101))
+        self.assertFalse(await claim_daily_bonus(self.path, 101))
+        await create_promo(self.path, "WELCOME", 25, 1)
+        self.assertTrue(await redeem_promo(self.path, 101, "welcome"))
+        self.assertFalse(await redeem_promo(self.path, 101, "WELCOME"))
+        self.assertFalse(await redeem_promo(self.path, 202, "WELCOME"))
+        profile = await get_profile_data(self.path, 101)
+        self.assertEqual(profile["balance_rub"], 30)
+
+    async def test_balance_purchase_refunds_once(self):
+        await create_promo(self.path, "FUNDS", 200, 1)
+        self.assertTrue(await redeem_promo(self.path, 101, "FUNDS"))
+        payment_id = await create_balance_payment(self.path, 101, "1m", 149)
+        self.assertIsNotNone(payment_id)
+        self.assertFalse(await create_balance_payment(self.path, 202, "1m", 149))
+        self.assertTrue(await refund_balance_payment(self.path, payment_id))
+        self.assertFalse(await refund_balance_payment(self.path, payment_id))
+        profile = await get_profile_data(self.path, 101)
+        self.assertEqual(profile["balance_rub"], 200)
+
+    async def test_gift_code_can_only_be_reserved_once(self):
+        await create_gift(self.path, "GIFT123", 101, "1m")
+        gift = await activate_gift(self.path, "GIFT123", 202)
+        self.assertIsNotNone(gift)
+        self.assertIsNone(await activate_gift(self.path, "GIFT123", 101))
+        self.assertIsNone(await activate_gift(self.path, "GIFT123", 202))
+        await complete_gift(self.path, "GIFT123", True)
+        self.assertIsNone(await activate_gift(self.path, "GIFT123", 202))
+
+
+if __name__ == "__main__":
+    unittest.main()
