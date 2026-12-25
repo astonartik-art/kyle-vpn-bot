@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import secrets
 from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot, Dispatcher, F
@@ -8,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -38,6 +39,9 @@ async def main():
     @dp.message(CommandStart())
     async def start(message: Message):
         await upsert_user(cfg.database_path, message.from_user)
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) == 2 and parts[1].startswith("ref_") and parts[1][4:].isdigit():
+            await attach_referral(cfg.database_path, int(parts[1][4:]), message.from_user.id)
         await message.answer(
             "<b>KYLE VPN</b>\nБыстрый и защищённый доступ к сети.",
             reply_markup=menu(), parse_mode="HTML"
@@ -57,6 +61,60 @@ async def main():
     async def home(call: CallbackQuery):
         await call.message.edit_text("<b>KYLE VPN</b>", reply_markup=menu(), parse_mode="HTML")
         await call.answer()
+
+    @dp.callback_query(F.data == "daily")
+    async def daily_bonus(call: CallbackQuery):
+        ok = await claim_daily_bonus(cfg.database_path, call.from_user.id)
+        await call.answer("Начислено +5 ₽!" if ok else "Сегодня бонус уже получен.", show_alert=True)
+        if ok:
+            await profile(call)
+
+    @dp.message(Command("promo"))
+    async def promo(message: Message):
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) != 2:
+            await message.answer("Использование: /promo КОД")
+            return
+        ok = await redeem_promo(cfg.database_path, message.from_user.id, parts[1].strip())
+        await message.answer("Промокод активирован!" if ok else "Промокод недействителен или уже использован.")
+
+    @dp.message(Command("gift"))
+    async def gift_activate(message: Message):
+        parts = (message.text or "").split(maxsplit=1)
+        if len(parts) != 2:
+            await message.answer("Использование: /gift КОД")
+            return
+        gift_data = await activate_gift(cfg.database_path, parts[1].strip(), message.from_user.id)
+        if not gift_data:
+            await message.answer("Подарок не найден, уже активирован или принадлежит тебе.")
+            return
+        plan = PLANS.get(gift_data["plan_code"])
+        if not plan:
+            await message.answer("Тариф подарка больше недоступен. Напиши в поддержку.")
+            return
+        expiry = await calculate_expiry(cfg.database_path, message.from_user.id, plan["days"])
+        try:
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(message.from_user.id, expiry)
+            await grant_subscription(cfg.database_path, message.from_user.id, gift_data["plan_code"], plan["days"],
+                                     key.split("@",1)[0].split("://",1)[-1], expiry)
+            await message.answer("Вы успешно активировали подарок 🎁\n\n"
+                                 f"<code>{key}</code>", parse_mode="HTML")
+        except Exception:
+            log.exception("Gift activation provisioning failed")
+            await message.answer("Не удалось выдать подключение. Напиши в поддержку.")
+
+    @dp.message(Command("gift_create"))
+    async def gift_create_admin(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 2 or parts[1] not in PLANS:
+            await message.answer("Формат: /gift_create 1m|3m|12m")
+            return
+        code = secrets.token_urlsafe(8).replace("-", "").replace("_", "")[:10].upper()
+        await create_gift(cfg.database_path, code, message.from_user.id, parts[1])
+        await message.answer(f"Подарочный код: <code>{code}</code>", parse_mode="HTML")
 
     @dp.callback_query(F.data == "connect")
     async def connect(call: CallbackQuery):
@@ -108,13 +166,18 @@ async def main():
     @dp.callback_query(F.data == "profile")
     async def profile(call: CallbackQuery):
         sub = await get_subscription(cfg.database_path, call.from_user.id)
+        data = await get_profile_data(cfg.database_path, call.from_user.id)
         if not sub:
-            text = "Активной подписки пока нет."
+            status = "Активной подписки пока нет."
         else:
             expiry = datetime.fromisoformat(sub["expires_at"])
-            text = f"Подписка активна до: {expiry.astimezone(timezone.utc).strftime('%d.%m.%Y %H:%M UTC')}"
+            status = f"Подписка активна до: {expiry.astimezone(timezone.utc).strftime('%d.%m.%Y %H:%M UTC')}"
+        text = (f"{status}\nБаланс: {data['balance_rub']} ₽\n"
+                f"Приглашено друзей: {data['referrals']}\n"
+                f"Твоя ссылка: https://t.me/{(await bot.get_me()).username}?start=ref_{call.from_user.id}")
         await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
             [InlineKeyboardButton(text="К тарифам", callback_data="plans")],
+            [InlineKeyboardButton(text="Ежедневный бонус +5 ₽", callback_data="daily")],
             [InlineKeyboardButton(text="Назад", callback_data="home")]
         ]))
         await call.answer()
@@ -202,6 +265,7 @@ async def main():
                 cfg.database_path, payment_id, tg_id, code, plan["days"],
                 key.split("@",1)[0].split("://",1)[-1], sp.telegram_payment_charge_id, expiry
             )
+            await reward_referrer_purchase(cfg.database_path, tg_id)
             await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
             log.exception("Stars fulfillment failed")
@@ -242,6 +306,7 @@ async def main():
                 plan["days"], key.split("@", 1)[0].split("://", 1)[-1],
                 f"manual-{payment_id}", expiry
             )
+            await reward_referrer_purchase(cfg.database_path, payment["tg_id"])
             await bot.send_message(
                 payment["tg_id"],
                 f"Оплата подтверждена!\n\nТвой ключ:\n<code>{key}</code>",
