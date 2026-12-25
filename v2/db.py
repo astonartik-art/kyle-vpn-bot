@@ -500,3 +500,28 @@ async def spin_roulette(path: str, tg_id: int):
             return None
         await db.commit()
         return prize
+
+
+async def create_gift_from_balance(path: str, owner_tg_id: int, plan_code: str,
+                                   amount: int, gift_code: str):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute(
+            "UPDATE users SET balance_rub=balance_rub-? WHERE tg_id=? AND balance_rub>=?",
+            (amount,owner_tg_id,amount)
+        )
+        if cur.rowcount != 1:
+            await db.rollback()
+            return None
+        now = now_iso()
+        await db.execute(
+            "INSERT INTO gifts(code,owner_tg_id,plan_code,created_at) VALUES(?,?,?,?)",
+            (gift_code,owner_tg_id,plan_code,now)
+        )
+        await db.execute(
+            """INSERT INTO payments(tg_id,plan_code,amount,currency,provider,provider_charge_id,status,created_at,paid_at)
+               VALUES(?,?,?,'BAL','balance_gift',?,'paid',?,?)""",
+            (owner_tg_id,plan_code,amount,gift_code,now,now)
+        )
+        await db.commit()
+        return gift_code
