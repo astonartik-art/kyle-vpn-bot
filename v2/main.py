@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -75,6 +75,38 @@ async def main():
     async def daily_bonus(call: CallbackQuery):
         ok = await claim_daily_bonus(cfg.database_path, call.from_user.id)
         await call.answer("Начислено +5 ₽!" if ok else "Сегодня бонус уже получен.", show_alert=True)
+
+    @dp.message(Command("trial"))
+    async def trial(message: Message):
+        tg_id = message.from_user.id
+        sub = await get_subscription(cfg.database_path, tg_id)
+        if sub:
+            expiry = datetime.fromisoformat(sub["expires_at"])
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            if expiry > datetime.now(timezone.utc):
+                await message.answer("Сначала дождись окончания активной подписки.")
+                return
+        if not await claim_trial(cfg.database_path, tg_id):
+            await message.answer("Пробный доступ уже использован.")
+            return
+        expiry = datetime.now(timezone.utc) + timedelta(hours=24)
+        try:
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(tg_id, expiry)
+            await finalize_trial(
+                cfg.database_path, tg_id,
+                key.split("@",1)[0].split("://",1)[-1], expiry
+            )
+            await message.answer(
+                "Твой пробный доступ на 24 часа активирован!\n\n"
+                f"<code>{key}</code>",
+                parse_mode="HTML"
+            )
+        except Exception:
+            await release_trial_claim(cfg.database_path, tg_id)
+            log.exception("Trial activation failed for tg_id=%s", tg_id)
+            await message.answer("Не удалось активировать пробный доступ. Попробуй позже или напиши в поддержку.")
 
     @dp.message(Command("promo"))
     async def promo(message: Message):
@@ -261,6 +293,7 @@ async def main():
     async def info(call: CallbackQuery):
         await call.message.edit_text(
             "<b>KYLE VPN · ИНФОРМАЦИЯ</b>\n\n"
+            "• Пробный доступ на 24 часа: команда /trial (один раз).\n"
             "• До 3 одновременных подключений.\n"
             "• Поддерживаются HAPP, INCY и HitWave.\n"
             "• Если автоматический импорт не сработал, используй ручное копирование VLESS-ключа.\n"
