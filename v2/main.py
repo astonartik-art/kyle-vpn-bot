@@ -1,0 +1,150 @@
+import asyncio
+import logging
+from datetime import datetime, timedelta, timezone
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import CommandStart, Command
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice, PreCheckoutQuery
+
+from config import Config
+from db import init_db, upsert_user, get_subscription, create_payment, record_paid_payment, grant_subscription
+from xui import XUIClient
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("kyle-vpn-v2")
+
+PLANS = {
+    "1m": {"title": "STANDARD · 1 месяц", "rub": 149, "stars": 59, "days": 30},
+    "3m": {"title": "OPTIMUM · 3 месяца", "rub": 399, "stars": 179, "days": 90},
+    "12m": {"title": "ULTRA · 12 месяцев", "rub": 1199, "stars": 539, "days": 365},
+}
+
+async def main():
+    cfg = Config.load()
+    await init_db(cfg.database_path)
+    bot = Bot(cfg.bot_token)
+    dp = Dispatcher()
+    pending_stars = {}
+
+    def menu():
+        return InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="Тарифы", callback_data="plans"),
+             InlineKeyboardButton(text="Профиль", callback_data="profile")],
+            [InlineKeyboardButton(text="Подключение", callback_data="connect"),
+             InlineKeyboardButton(text="Поддержка", url=f"https://t.me/{cfg.support_username.lstrip('@')}")],
+        ])
+
+    @dp.message(CommandStart())
+    async def start(message: Message):
+        await upsert_user(cfg.database_path, message.from_user)
+        await message.answer(
+            "<b>KYLE VPN</b>\nБыстрый и защищённый доступ к сети.",
+            reply_markup=menu(), parse_mode="HTML"
+        )
+
+    @dp.callback_query(F.data == "plans")
+    async def plans(call: CallbackQuery):
+        rows = [[InlineKeyboardButton(
+            text=f"{p['title']} · {p['rub']} ₽",
+            callback_data=f"buy:{code}"
+        )] for code, p in PLANS.items()]
+        rows.append([InlineKeyboardButton(text="Назад", callback_data="home")])
+        await call.message.edit_text("Выбери тариф:", reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+        await call.answer()
+
+    @dp.callback_query(F.data == "home")
+    async def home(call: CallbackQuery):
+        await call.message.edit_text("<b>KYLE VPN</b>", reply_markup=menu(), parse_mode="HTML")
+        await call.answer()
+
+    @dp.callback_query(F.data == "profile")
+    async def profile(call: CallbackQuery):
+        sub = await get_subscription(cfg.database_path, call.from_user.id)
+        if not sub:
+            text = "Активной подписки пока нет."
+        else:
+            expiry = datetime.fromisoformat(sub["expires_at"])
+            text = f"Подписка активна до: {expiry.astimezone(timezone.utc).strftime('%d.%m.%Y %H:%M UTC')}"
+        await call.message.edit_text(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="К тарифам", callback_data="plans")],
+            [InlineKeyboardButton(text="Назад", callback_data="home")]
+        ]))
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("buy:"))
+    async def buy(call: CallbackQuery):
+        code = call.data.split(":", 1)[1]
+        plan = PLANS.get(code)
+        if not plan:
+            await call.answer("Тариф не найден", show_alert=True)
+            return
+        payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["rub"], "RUB", "manual")
+        await call.message.edit_text(
+            f"<b>{plan['title']}</b>\nСтоимость: {plan['rub']} ₽\n\nДля оплаты переводом напиши в поддержку: @{cfg.support_username.lstrip('@')}\nНомер заявки: <code>#{payment_id}</code>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Оплатить Stars", callback_data=f"stars:{code}")],
+                [InlineKeyboardButton(text="Назад", callback_data="plans")]
+            ])
+        )
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("stars:"))
+    async def stars(call: CallbackQuery):
+        code = call.data.split(":", 1)[1]
+        plan = PLANS.get(code)
+        if not plan:
+            await call.answer("Тариф не найден", show_alert=True)
+            return
+        payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["stars"], "XTR", "telegram_stars")
+        pending_stars[payment_id] = (call.from_user.id, code)
+        await bot.send_invoice(
+            chat_id=call.from_user.id, title=plan["title"], description=f"KYLE VPN — {plan['days']} дней",
+            payload=f"kyle-v2:{payment_id}", currency="XTR",
+            prices=[LabeledPrice(label=plan["title"], amount=plan["stars"])]
+        )
+        await call.answer()
+
+    @dp.pre_checkout_query()
+    async def pre_checkout(query: PreCheckoutQuery):
+        await query.answer(ok=True)
+
+    @dp.message(F.successful_payment)
+    async def successful_payment(message: Message):
+        sp = message.successful_payment
+        try:
+            payment_id = int(sp.invoice_payload.split(":")[-1])
+            tg_id, code = pending_stars.pop(payment_id)
+            plan = PLANS[code]
+            async with XUIClient(cfg) as xui:
+                expiry = datetime.now(timezone.utc) + timedelta(days=plan["days"])
+                key = await xui.provision(tg_id, expiry)
+            await record_paid_payment(cfg.database_path, payment_id, sp.telegram_payment_charge_id)
+            await grant_subscription(cfg.database_path, tg_id, code, plan["days"], key.split("@",1)[0].split("://",1)[-1])
+            await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
+        except Exception:
+            log.exception("Stars fulfillment failed")
+            await message.answer("Оплата получена, но выдача подключения требует проверки поддержки. Не оплачивай повторно.")
+
+    @dp.message(Command("admin"))
+    async def admin(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        await message.answer("Админ-панель KYLE VPN\nКоманда: /approve PAYMENT_ID")
+
+    @dp.message(Command("approve"))
+    async def approve(message: Message):
+        if message.from_user.id != cfg.admin_id:
+            return
+        parts = (message.text or "").split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            await message.answer("Формат: /approve PAYMENT_ID")
+            return
+        await message.answer("Ручное подтверждение будет включено после завершения платёжного контура.")
+
+    await bot.delete_webhook(drop_pending_updates=False)
+    log.info("KYLE VPN v2 starting; database=%s", cfg.database_path)
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
