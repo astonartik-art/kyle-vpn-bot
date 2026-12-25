@@ -11,7 +11,8 @@ This is an isolated rewrite branch. It does not replace the current production e
 - Subscription renewal lock: purchase opens only in the final 3 days.
 - RUB-only 5% cashback; no cashback for Stars or balance spending.
 - Referral link, +10 RUB signup reward and +20 RUB after the referred user's first paid purchase.
-- Daily +5 RUB balance bonus.
+- Daily +5 RUB balance bonus and daily roulette (0/5/10/20/50 RUB prizes).
+- Loyalty tiers: Bronze (0–2 paid purchases), Silver (3–9), Legend (10+).
 - Promo code creation and one-time redemption per user.
 - Admin-issued gift codes with atomic activation.
 - Admin commands for balance adjustment, gifts and promo codes; admin statistics and pending transfer queue.
