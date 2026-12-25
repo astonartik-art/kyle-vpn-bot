@@ -217,6 +217,7 @@ async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, pla
     expires = expires_at or await calculate_expiry(path, tg_id, days)
     async with aiosqlite.connect(path) as db:
         db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
         cur = await db.execute("SELECT status,tg_id,amount,currency FROM payments WHERE id=?", (payment_id,))
         payment = await cur.fetchone()
         if not payment or payment["status"] != "processing" or payment["tg_id"] != tg_id:
@@ -585,3 +586,13 @@ async def release_trial_claim(path: str, tg_id: int):
     async with aiosqlite.connect(path) as db:
         await db.execute("DELETE FROM trial_claims WHERE tg_id=? AND status='processing'", (tg_id,))
         await db.commit()
+
+
+async def set_payment_charge_id(path: str, payment_id: int, charge_id: str):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute(
+            "UPDATE payments SET provider_charge_id=? WHERE id=? AND status='processing'",
+            (charge_id,payment_id)
+        )
+        await db.commit()
+        return cur.rowcount == 1
