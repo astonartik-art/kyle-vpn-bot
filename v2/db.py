@@ -346,3 +346,9 @@ async def create_promo(path: str, code: str, bonus_rub: int, max_uses: int):
         await db.execute("INSERT INTO promo_codes(code,bonus_rub,max_uses) VALUES(?,?,?)",
                          (code.upper(),bonus_rub,max_uses))
         await db.commit()
+
+
+async def release_payment_claim(path: str, payment_id: int):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("UPDATE payments SET status='pending' WHERE id=? AND status='processing'", (payment_id,))
+        await db.commit()
