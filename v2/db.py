@@ -1,4 +1,5 @@
 import aiosqlite
+import os
 from datetime import datetime, timezone
 
 SCHEMA = """
@@ -47,6 +48,9 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 async def init_db(path: str):
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     async with aiosqlite.connect(path) as db:
         await db.executescript(SCHEMA)
         await db.commit()
