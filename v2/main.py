@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -232,10 +232,51 @@ async def main():
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
                 [InlineKeyboardButton(text="Оплатить переводом", callback_data=f"manual:{code}")],
+                [InlineKeyboardButton(text="Оплатить с баланса", callback_data=f"balance:{code}")],
                 [InlineKeyboardButton(text="Оплатить Stars", callback_data=f"stars:{code}")],
                 [InlineKeyboardButton(text="Назад", callback_data="plans")]
             ])
         )
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("balance:"))
+    async def balance_payment(call: CallbackQuery):
+        code = call.data.split(":", 1)[1]
+        plan = PLANS.get(code)
+        if not plan:
+            await call.answer("Тариф не найден", show_alert=True)
+            return
+        blocked = await subscription_purchase_blocked(cfg.database_path, call.from_user.id)
+        if blocked:
+            days = max(1, int(blocked.total_seconds() // 86400))
+            await call.answer(f"Продление будет доступно за 3 дня до окончания. Осталось примерно {days} дн.", show_alert=True)
+            return
+        payment_id = await create_balance_payment(
+            cfg.database_path, call.from_user.id, code, plan["rub"]
+        )
+        if not payment_id:
+            await call.answer("Недостаточно средств на балансе.", show_alert=True)
+            return
+        provisioned = False
+        try:
+            expiry = await calculate_expiry(cfg.database_path, call.from_user.id, plan["days"])
+            async with XUIClient(cfg) as xui:
+                key = await xui.provision(call.from_user.id, expiry)
+            provisioned = True
+            await finalize_payment_and_grant(
+                cfg.database_path, payment_id, call.from_user.id, code, plan["days"],
+                key.split("@",1)[0].split("://",1)[-1], f"balance-{payment_id}", expiry
+            )
+            await reward_referrer_purchase(cfg.database_path, call.from_user.id)
+            await call.message.answer(f"Оплата с баланса прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
+        except Exception:
+            if not provisioned:
+                await refund_balance_payment(cfg.database_path, payment_id)
+            log.exception("Balance payment fulfillment failed: payment_id=%s", payment_id)
+            await call.message.answer(
+                "Не удалось завершить выдачу. "
+                + ("Средства возвращены на баланс." if not provisioned else "Платёж оставлен на проверку поддержки; не оплачивай повторно.")
+            )
         await call.answer()
 
     @dp.callback_query(F.data.startswith("manual:"))
