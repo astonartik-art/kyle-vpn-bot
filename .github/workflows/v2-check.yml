@@ -1,0 +1,21 @@
+name: KYLE VPN V2 checks
+on:
+  push:
+    branches: [rewrite/clean-v2]
+    paths:
+      - "v2/**"
+      - ".github/workflows/v2-check.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "v2/**"
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile V2 Python files
+        run: python -m py_compile v2/config.py v2/db.py v2/xui.py v2/main.py
