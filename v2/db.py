@@ -1,0 +1,126 @@
+import aiosqlite
+from datetime import datetime, timezone
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    tg_id INTEGER PRIMARY KEY,
+    username TEXT,
+    first_name TEXT,
+    created_at TEXT NOT NULL,
+    referral_by INTEGER,
+    balance_rub INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS subscriptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tg_id INTEGER NOT NULL,
+    plan_code TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    vless_uuid TEXT,
+    FOREIGN KEY(tg_id) REFERENCES users(tg_id)
+);
+CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(tg_id, status);
+CREATE TABLE IF NOT EXISTS payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tg_id INTEGER NOT NULL,
+    plan_code TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    currency TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    provider_charge_id TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+);
+CREATE TABLE IF NOT EXISTS gifts (
+    code TEXT PRIMARY KEY,
+    owner_tg_id INTEGER NOT NULL,
+    plan_code TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    recipient_tg_id INTEGER,
+    created_at TEXT NOT NULL
+);
+"""
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat()
+
+async def init_db(path: str):
+    async with aiosqlite.connect(path) as db:
+        await db.executescript(SCHEMA)
+        await db.commit()
+
+async def upsert_user(path: str, user, referral_by=None):
+    async with aiosqlite.connect(path) as db:
+        await db.execute(
+            """INSERT INTO users(tg_id, username, first_name, created_at, referral_by)
+               VALUES(?,?,?,?,?)
+               ON CONFLICT(tg_id) DO UPDATE SET username=excluded.username,
+               first_name=excluded.first_name""",
+            (user.id, user.username or "", user.first_name or "", now_iso(), referral_by)
+        )
+        await db.commit()
+
+async def get_subscription(path: str, tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """SELECT * FROM subscriptions WHERE tg_id=? AND status='active'
+               ORDER BY expires_at DESC LIMIT 1""", (tg_id,)
+        )
+        row = await cur.fetchone()
+        return dict(row) if row else None
+
+async def create_payment(path: str, tg_id: int, plan_code: str, amount: int, currency: str, provider: str):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute(
+            """INSERT INTO payments(tg_id,plan_code,amount,currency,provider,created_at)
+               VALUES(?,?,?,?,?,?)""",
+            (tg_id, plan_code, amount, currency, provider, now_iso())
+        )
+        await db.commit()
+        return cur.lastrowid
+
+async def record_paid_payment(path: str, payment_id: int, charge_id: str = ""):
+    async with aiosqlite.connect(path) as db:
+        await db.execute(
+            """UPDATE payments SET status='paid', provider_charge_id=?, paid_at=?
+               WHERE id=? AND status='pending'""",
+            (charge_id or None, now_iso(), payment_id)
+        )
+        await db.commit()
+
+async def grant_subscription(path: str, tg_id: int, plan_code: str, days: int, vless_uuid: str):
+    from datetime import timedelta
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """SELECT expires_at FROM subscriptions
+               WHERE tg_id=? AND status='active' ORDER BY expires_at DESC LIMIT 1""",
+            (tg_id,)
+        )
+        row = await cur.fetchone()
+        now = datetime.now(timezone.utc)
+        start = now
+        if row:
+            try:
+                previous = datetime.fromisoformat(row["expires_at"])
+                if previous.tzinfo is None:
+                    previous = previous.replace(tzinfo=timezone.utc)
+                if previous > now:
+                    start = previous
+            except (TypeError, ValueError):
+                pass
+        expires = start + timedelta(days=days)
+        await db.execute(
+            "UPDATE subscriptions SET status='expired' WHERE tg_id=? AND status='active'",
+            (tg_id,)
+        )
+        await db.execute(
+            """INSERT INTO subscriptions(tg_id,plan_code,starts_at,expires_at,status,vless_uuid)
+               VALUES(?,?,?,?, 'active', ?)""",
+            (tg_id, plan_code, now.isoformat(), expires.isoformat(), vless_uuid)
+        )
+        await db.commit()
+        return expires
