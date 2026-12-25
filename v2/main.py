@@ -97,10 +97,11 @@ async def main():
             return
         plan = PLANS.get(gift_data["plan_code"])
         if not plan:
+            await complete_gift(cfg.database_path, parts[1].strip(), False)
             await message.answer("Тариф подарка больше недоступен. Напиши в поддержку.")
             return
-        expiry = await calculate_expiry(cfg.database_path, message.from_user.id, plan["days"])
         try:
+            expiry = await calculate_expiry(cfg.database_path, message.from_user.id, plan["days"])
             async with XUIClient(cfg) as xui:
                 key = await xui.provision(message.from_user.id, expiry)
             await finalize_gift_and_grant(
