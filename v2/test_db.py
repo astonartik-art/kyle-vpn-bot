@@ -43,7 +43,9 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_referral_rewards_are_once_only(self):
         self.assertTrue(await attach_referral(self.path, 101, 202))
         self.assertFalse(await attach_referral(self.path, 101, 202))
-        self.assertTrue(await reward_referrer_purchase(self.path, 202))
+        payment_id = await create_payment(self.path, 202, "1m", 149, "RUB", "manual")
+        self.assertTrue(await claim_payment(self.path, payment_id, "manual"))
+        await finalize_payment_and_grant(self.path, payment_id, 202, "1m", 30, "friend-uuid", "manual-ref")
         self.assertFalse(await reward_referrer_purchase(self.path, 202))
         profile = await get_profile_data(self.path, 101)
         self.assertEqual(profile["balance_rub"], 30)
