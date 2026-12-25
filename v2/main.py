@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance, claim_trial, finalize_trial, release_trial_claim
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -277,8 +277,7 @@ async def main():
         if not created:
             await call.answer("Недостаточно средств на балансе.", show_alert=True)
             return
-        await reward_referrer_purchase(cfg.database_path, call.from_user.id)
-        await call.message.edit_text(
+                await call.message.edit_text(
             f"<b>Подарок куплен 🎁</b>\nТариф: {plan['title']}\nКод: <code>{created}</code>\n\n"
             "Отправь этот код другу. Он активирует его командой /gift КОД.",
             parse_mode="HTML",
@@ -483,8 +482,7 @@ async def main():
                 cfg.database_path, payment_id, tg_id, code, plan["days"],
                 key.split("@",1)[0].split("://",1)[-1], sp.telegram_payment_charge_id, expiry
             )
-            await reward_referrer_purchase(cfg.database_path, tg_id)
-            await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
+                        await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
             if claimed and payment_id is not None:
                 await release_payment_claim(cfg.database_path, payment_id)
@@ -573,8 +571,7 @@ async def main():
                 plan["days"], key.split("@", 1)[0].split("://", 1)[-1],
                 f"manual-{payment_id}", expiry
             )
-            await reward_referrer_purchase(cfg.database_path, payment["tg_id"])
-            await bot.send_message(
+                        await bot.send_message(
                 payment["tg_id"],
                 f"Оплата подтверждена!\n\nТвой ключ:\n<code>{key}</code>",
                 parse_mode="HTML"
