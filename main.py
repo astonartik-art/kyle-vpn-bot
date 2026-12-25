@@ -4617,91 +4617,6 @@ async def bonus_transfer_cancel(callback: CallbackQuery):
     await callback.answer()
 
 
-@dp.message()
-async def bonus_transfer_input(message: Message):
-    session = BONUS_TRANSFER_SESSIONS.get(message.from_user.id)
-    if not session or not message.text or message.text.startswith("/"):
-        return
-
-    value = message.text.strip()
-    if session.get("step") == "recipient":
-        recipient = None
-        async with aiosqlite.connect(DB_NAME) as db:
-            db.row_factory = aiosqlite.Row
-            if value.startswith("@"):
-                cursor = await db.execute(
-                    "SELECT tg_id, first_name, username FROM users WHERE lower(username) = lower(?)",
-                    (value[1:],)
-                )
-            elif value.isdigit():
-                cursor = await db.execute(
-                    "SELECT tg_id, first_name, username FROM users WHERE tg_id = ?",
-                    (int(value),)
-                )
-            else:
-                await message.answer("❌ Введи числовой Telegram ID или @username.")
-                return
-            recipient = await cursor.fetchone()
-
-        if not recipient:
-            await message.answer(
-                "❌ Не нашёл такого пользователя. Он должен открыть бота хотя бы один раз.\n"
-                "Попробуй ещё раз или нажми «Отмена»."
-            )
-            return
-        if int(recipient["tg_id"]) == message.from_user.id:
-            await message.answer("❌ Нельзя переводить бонусы самому себе. Укажи другого пользователя.")
-            return
-
-        session["recipient_id"] = int(recipient["tg_id"])
-        session["recipient_name"] = recipient["first_name"] or (
-            "@" + recipient["username"] if recipient["username"] else "пользователь"
-        )
-        session["step"] = "amount"
-        await message.answer(
-            f"Получатель: <b>{escape(session['recipient_name'])}</b>\n"
-            f"ID: <code>{session['recipient_id']}</code>\n\n"
-            "Теперь отправь сумму перевода целым числом от 1 до 1000 ₽.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")
-            ]]),
-            parse_mode="HTML"
-        )
-        return
-
-    if session.get("step") == "amount":
-        if not value.isdigit():
-            await message.answer("❌ Укажи сумму целым числом от 1 до 1000 ₽.")
-            return
-        amount = int(value)
-        if amount < 1 or amount > 1000:
-            await message.answer("❌ За один перевод можно отправить от 1 до 1000 ₽.")
-            return
-        balance = await get_bonus_balance(message.from_user.id)
-        if amount > balance:
-            await message.answer(f"❌ Недостаточно бонусов. Сейчас доступно: <b>{balance} ₽</b>.")
-            return
-        recipient_id = int(session["recipient_id"])
-        recipient_name = session["recipient_name"]
-        BONUS_TRANSFER_SESSIONS.pop(message.from_user.id, None)
-        await message.answer(
-            "🔎 <b>ПРОВЕРЬ ПЕРЕВОД</b>\n\n"
-            f"Получатель: <b>{escape(recipient_name)}</b>\n"
-            f"Telegram ID: <code>{recipient_id}</code>\n"
-            f"Сумма: <b>{amount} ₽</b>\n"
-            f"Твой баланс после перевода: <b>{balance - amount} ₽</b>\n\n"
-            "После подтверждения отменить перевод будет нельзя.",
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
-                [InlineKeyboardButton(
-                    text="✅ Подтвердить перевод",
-                    callback_data=f"bonus_transfer_confirm_{recipient_id}_{amount}"
-                )],
-                [InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")]
-            ]),
-            parse_mode="HTML"
-        )
-
-
 @dp.callback_query(F.data.startswith("bonus_transfer_confirm_"))
 async def bonus_transfer_confirm(callback: CallbackQuery):
     try:
@@ -7491,6 +7406,93 @@ async def start_miniapp_api():
     await site.start()
     print(f"KYLE VPN Mini App API listening on port {port}")
     return runner
+
+
+@dp.message()
+async def bonus_transfer_input(message: Message):
+    session = BONUS_TRANSFER_SESSIONS.get(message.from_user.id)
+    if not session or not message.text or message.text.startswith("/"):
+        return
+
+    value = message.text.strip()
+    if session.get("step") == "recipient":
+        recipient = None
+        async with aiosqlite.connect(DB_NAME) as db:
+            db.row_factory = aiosqlite.Row
+            if value.startswith("@"):
+                cursor = await db.execute(
+                    "SELECT tg_id, first_name, username FROM users WHERE lower(username) = lower(?)",
+                    (value[1:],)
+                )
+            elif value.isdigit():
+                cursor = await db.execute(
+                    "SELECT tg_id, first_name, username FROM users WHERE tg_id = ?",
+                    (int(value),)
+                )
+            else:
+                await message.answer("❌ Введи числовой Telegram ID или @username.")
+                return
+            recipient = await cursor.fetchone()
+
+        if not recipient:
+            await message.answer(
+                "❌ Не нашёл такого пользователя. Он должен открыть бота хотя бы один раз.\n"
+                "Попробуй ещё раз или нажми «Отмена»."
+            )
+            return
+        if int(recipient["tg_id"]) == message.from_user.id:
+            await message.answer("❌ Нельзя переводить бонусы самому себе. Укажи другого пользователя.")
+            return
+
+        session["recipient_id"] = int(recipient["tg_id"])
+        session["recipient_name"] = recipient["first_name"] or (
+            "@" + recipient["username"] if recipient["username"] else "пользователь"
+        )
+        session["step"] = "amount"
+        await message.answer(
+            f"Получатель: <b>{escape(session['recipient_name'])}</b>\n"
+            f"ID: <code>{session['recipient_id']}</code>\n\n"
+            "Теперь отправь сумму перевода целым числом от 1 до 1000 ₽.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")
+            ]]),
+            parse_mode="HTML"
+        )
+        return
+
+    if session.get("step") == "amount":
+        if not value.isdigit():
+            await message.answer("❌ Укажи сумму целым числом от 1 до 1000 ₽.")
+            return
+        amount = int(value)
+        if amount < 1 or amount > 1000:
+            await message.answer("❌ За один перевод можно отправить от 1 до 1000 ₽.")
+            return
+        balance = await get_bonus_balance(message.from_user.id)
+        if amount > balance:
+            await message.answer(f"❌ Недостаточно бонусов. Сейчас доступно: <b>{balance} ₽</b>.")
+            return
+        recipient_id = int(session["recipient_id"])
+        recipient_name = session["recipient_name"]
+        BONUS_TRANSFER_SESSIONS.pop(message.from_user.id, None)
+        await message.answer(
+            "🔎 <b>ПРОВЕРЬ ПЕРЕВОД</b>\n\n"
+            f"Получатель: <b>{escape(recipient_name)}</b>\n"
+            f"Telegram ID: <code>{recipient_id}</code>\n"
+            f"Сумма: <b>{amount} ₽</b>\n"
+            f"Твой баланс после перевода: <b>{balance - amount} ₽</b>\n\n"
+            "После подтверждения отменить перевод будет нельзя.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(
+                    text="✅ Подтвердить перевод",
+                    callback_data=f"bonus_transfer_confirm_{recipient_id}_{amount}"
+                )],
+                [InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")]
+            ]),
+            parse_mode="HTML"
+        )
+
+
 
 
 async def main():
