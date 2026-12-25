@@ -440,3 +440,28 @@ async def finalize_gift_and_grant(path: str, code: str, recipient_tg_id: int,
             (code,)
         )
         await db.commit()
+
+
+async def get_admin_stats(path: str):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute("SELECT COUNT(*) FROM users")
+        users = (await cur.fetchone())[0]
+        cur = await db.execute("SELECT COUNT(*) FROM subscriptions WHERE status='active' AND expires_at>?",
+                               (now_iso(),))
+        active = (await cur.fetchone())[0]
+        cur = await db.execute("SELECT COUNT(*) FROM payments WHERE status='pending'")
+        pending = (await cur.fetchone())[0]
+        cur = await db.execute("SELECT COALESCE(SUM(amount),0) FROM payments WHERE status='paid' AND currency='RUB'")
+        turnover = (await cur.fetchone())[0]
+        return {"users": users, "active_subscriptions": active, "pending_payments": pending, "rub_turnover": turnover}
+
+
+async def get_pending_manual_payments(path: str, limit: int = 20):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute(
+            """SELECT id,tg_id,plan_code,amount,created_at FROM payments
+               WHERE status='pending' AND provider='manual' ORDER BY id ASC LIMIT ?""",
+            (limit,)
+        )
+        return [dict(row) for row in await cur.fetchall()]
