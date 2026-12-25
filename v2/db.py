@@ -1,5 +1,6 @@
 import aiosqlite
 import os
+import secrets
 from datetime import datetime, timezone, timedelta
 
 SCHEMA = """
@@ -65,6 +66,11 @@ CREATE TABLE IF NOT EXISTS promo_redemptions (
     tg_id INTEGER NOT NULL,
     redeemed_at TEXT NOT NULL,
     PRIMARY KEY(code,tg_id)
+);
+CREATE TABLE IF NOT EXISTS roulette_claims (
+    tg_id INTEGER PRIMARY KEY,
+    claimed_at TEXT NOT NULL,
+    prize_rub INTEGER NOT NULL
 );
 """
 
@@ -278,7 +284,12 @@ async def get_profile_data(path: str, tg_id: int):
         user = await cur.fetchone()
         cur = await db.execute("SELECT COUNT(*) AS n FROM referrals WHERE inviter_tg_id=?", (tg_id,))
         refs = await cur.fetchone()
-        return {"balance_rub": user["balance_rub"] if user else 0, "referrals": refs["n"] if refs else 0}
+        cur = await db.execute("SELECT COUNT(*) AS n FROM payments WHERE tg_id=? AND status='paid'", (tg_id,))
+        purchases = await cur.fetchone()
+        count = purchases["n"] if purchases else 0
+        tier = "Legend" if count >= 10 else ("Silver" if count >= 3 else "Bronze")
+        return {"balance_rub": user["balance_rub"] if user else 0,
+                "referrals": refs["n"] if refs else 0, "paid_purchases": count, "tier": tier}
 
 
 async def claim_daily_bonus(path: str, tg_id: int):
@@ -465,3 +476,27 @@ async def get_pending_manual_payments(path: str, limit: int = 20):
             (limit,)
         )
         return [dict(row) for row in await cur.fetchall()]
+
+
+async def spin_roulette(path: str, tg_id: int):
+    prizes = (0, 5, 10, 20, 50)
+    prize = secrets.choice(prizes)
+    async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        now = datetime.now(timezone.utc)
+        cur = await db.execute("SELECT claimed_at FROM roulette_claims WHERE tg_id=?", (tg_id,))
+        row = await cur.fetchone()
+        if row and datetime.fromisoformat(row[0]).date() == now.date():
+            await db.rollback()
+            return None
+        await db.execute(
+            """INSERT INTO roulette_claims(tg_id,claimed_at,prize_rub) VALUES(?,?,?)
+               ON CONFLICT(tg_id) DO UPDATE SET claimed_at=excluded.claimed_at,prize_rub=excluded.prize_rub""",
+            (tg_id,now.isoformat(),prize)
+        )
+        cur = await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (prize,tg_id))
+        if cur.rowcount != 1:
+            await db.rollback()
+            return None
+        await db.commit()
+        return prize
