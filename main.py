@@ -1468,6 +1468,22 @@ async def home(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.callback_query(F.data == "bonus_transfer_done")
+async def bonus_transfer_done(callback: CallbackQuery):
+    await callback.answer()
+    chat_id = callback.message.chat.id
+
+    # Убираем предыдущие сообщения бота, затем закрываем само уведомление.
+    await cleanup_previous_bot_messages(chat_id)
+    try:
+        await callback.message.delete()
+    except Exception as exc:
+        print(f"Could not delete bonus transfer confirmation: {str(exc)[:120]}")
+
+    menu_message = await send_main_menu(chat_id, main_menu_text())
+    await remember_bot_message(chat_id, menu_message.message_id)
+
+
 @dp.callback_query(F.data == "home_delete_notice")
 async def home_delete_notice(callback: CallbackQuery):
     # Скрываем только уведомление о подарке, не меняя меню и другие сообщения.
@@ -4720,9 +4736,15 @@ async def bonus_transfer_confirm(callback: CallbackQuery):
         return
 
     await callback.message.edit_text(
+        "🎄 <b>KYLE VPN · НОВОГОДНИЙ СЕЗОН</b>\n"
+        "✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
         "✅ <b>ПЕРЕВОД ВЫПОЛНЕН</b>\n\n"
         f"Переведено: <b>{amount} ₽</b>\n"
-        f"Остаток на твоём балансе: <b>{sender_balance} ₽</b>",
+        f"Остаток на твоём балансе: <b>{sender_balance} ₽</b>\n\n"
+        "❄️ С теплом, KYLE VPN ✦",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="ок", callback_data="bonus_transfer_done")
+        ]]),
         parse_mode="HTML"
     )
     try:
