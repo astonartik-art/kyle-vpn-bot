@@ -332,3 +332,17 @@ async def complete_gift(path: str, code: str, success: bool):
         await db.execute("UPDATE gifts SET status=? WHERE code=? AND status='processing'",
                          ("activated" if success else "pending", code))
         await db.commit()
+
+
+async def admin_add_balance(path: str, tg_id: int, amount: int):
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (amount,tg_id))
+        await db.commit()
+        return cur.rowcount == 1
+
+
+async def create_promo(path: str, code: str, bonus_rub: int, max_uses: int):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("INSERT INTO promo_codes(code,bonus_rub,max_uses) VALUES(?,?,?)",
+                         (code.upper(),bonus_rub,max_uses))
+        await db.commit()
