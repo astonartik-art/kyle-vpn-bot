@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant, get_admin_stats, get_pending_manual_payments, spin_roulette, create_gift_from_balance
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -203,11 +203,58 @@ async def main():
             "👥 Приглашай друзей — получай 10 ₽ за регистрацию и 20 ₽ после их первой покупки.",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Купить подарок с баланса", callback_data="giftplans")],
                 [InlineKeyboardButton(text="Открыть профиль", callback_data="profile")],
                 [InlineKeyboardButton(text="Назад", callback_data="home")]
             ])
         )
         await call.answer()
+
+    @dp.callback_query(F.data == "giftplans")
+    async def gift_plans(call: CallbackQuery):
+        rows = [
+            [InlineKeyboardButton(
+                text=f"Подарок · {plan['title']} · {plan['rub']} ₽",
+                callback_data=f"giftbuy:{code}"
+            )]
+            for code, plan in PLANS.items()
+        ]
+        rows.append([InlineKeyboardButton(text="Назад", callback_data="gifts")])
+        await call.message.edit_text(
+            "Выбери срок подарочной подписки. Оплата списывается с внутреннего баланса.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=rows)
+        )
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("giftbuy:"))
+    async def gift_buy(call: CallbackQuery):
+        code = call.data.split(":",1)[1]
+        plan = PLANS.get(code)
+        if not plan:
+            await call.answer("Тариф подарка не найден", show_alert=True)
+            return
+        blocked = await subscription_purchase_blocked(cfg.database_path, call.from_user.id)
+        if blocked:
+            days = max(1, int(blocked.total_seconds() // 86400))
+            await call.answer(f"Покупка подарка будет доступна за 3 дня до окончания подписки. Осталось примерно {days} дн.", show_alert=True)
+            return
+        gift_code = secrets.token_urlsafe(8).replace("-", "").replace("_", "")[:10].upper()
+        created = await create_gift_from_balance(
+            cfg.database_path, call.from_user.id, code, plan["rub"], gift_code
+        )
+        if not created:
+            await call.answer("Недостаточно средств на балансе.", show_alert=True)
+            return
+        await call.message.edit_text(
+            f"<b>Подарок куплен 🎁</b>\nТариф: {plan['title']}\nКод: <code>{created}</code>\n\n"
+            "Отправь этот код другу. Он активирует его командой /gift КОД.",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Подарки / Бонусы", callback_data="gifts")],
+                [InlineKeyboardButton(text="Главное меню", callback_data="home")]
+            ])
+        )
+        await call.answer("Подарок создан!")
 
     @dp.callback_query(F.data == "info")
     async def info(call: CallbackQuery):
