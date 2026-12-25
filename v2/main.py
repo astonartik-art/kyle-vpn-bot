@@ -227,13 +227,36 @@ async def main():
             days = max(1, int(blocked.total_seconds() // 86400))
             await call.answer(f"Продление будет доступно за 3 дня до окончания. Осталось примерно {days} дн.", show_alert=True)
             return
-        payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["rub"], "RUB", "manual")
         await call.message.edit_text(
-            f"<b>{plan['title']}</b>\nСтоимость: {plan['rub']} ₽\n\nДля оплаты переводом напиши в поддержку: @{cfg.support_username.lstrip('@')}\nНомер заявки: <code>#{payment_id}</code>",
+            f"<b>{plan['title']}</b>\nСтоимость: {plan['rub']} ₽\n\nВыбери способ оплаты:",
             parse_mode="HTML",
             reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Оплатить переводом", callback_data=f"manual:{code}")],
                 [InlineKeyboardButton(text="Оплатить Stars", callback_data=f"stars:{code}")],
                 [InlineKeyboardButton(text="Назад", callback_data="plans")]
+            ])
+        )
+        await call.answer()
+
+    @dp.callback_query(F.data.startswith("manual:"))
+    async def manual_payment(call: CallbackQuery):
+        code = call.data.split(":", 1)[1]
+        plan = PLANS.get(code)
+        if not plan:
+            await call.answer("Тариф не найден", show_alert=True)
+            return
+        blocked = await subscription_purchase_blocked(cfg.database_path, call.from_user.id)
+        if blocked:
+            days = max(1, int(blocked.total_seconds() // 86400))
+            await call.answer(f"Продление будет доступно за 3 дня до окончания. Осталось примерно {days} дн.", show_alert=True)
+            return
+        payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["rub"], "RUB", "manual")
+        await call.message.edit_text(
+            f"<b>{plan['title']}</b>\nПеревод: {plan['rub']} ₽\nНомер заявки: <code>#{payment_id}</code>\n\n"
+            f"Для подтверждения оплаты напиши в поддержку: @{cfg.support_username.lstrip('@')}",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text="Назад", callback_data=f"buy:{code}")]
             ])
         )
         await call.answer()
