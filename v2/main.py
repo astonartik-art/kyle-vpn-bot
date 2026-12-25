@@ -7,7 +7,7 @@ from aiogram.filters import CommandStart, Command
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice, PreCheckoutQuery
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, record_paid_payment, grant_subscription
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, record_paid_payment, grant_subscription
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -24,7 +24,6 @@ async def main():
     await init_db(cfg.database_path)
     bot = Bot(cfg.bot_token)
     dp = Dispatcher()
-    pending_stars = {}
 
     def menu():
         return InlineKeyboardMarkup(inline_keyboard=[
@@ -97,7 +96,6 @@ async def main():
             await call.answer("Тариф не найден", show_alert=True)
             return
         payment_id = await create_payment(cfg.database_path, call.from_user.id, code, plan["stars"], "XTR", "telegram_stars")
-        pending_stars[payment_id] = (call.from_user.id, code)
         await bot.send_invoice(
             chat_id=call.from_user.id, title=plan["title"], description=f"KYLE VPN — {plan['days']} дней",
             payload=f"kyle-v2:{payment_id}", currency="XTR",
@@ -107,14 +105,32 @@ async def main():
 
     @dp.pre_checkout_query()
     async def pre_checkout(query: PreCheckoutQuery):
-        await query.answer(ok=True)
+        try:
+            payment_id = int(query.invoice_payload.split(":")[-1])
+            payment = await get_payment(cfg.database_path, payment_id)
+            valid = bool(
+                payment
+                and payment["status"] == "pending"
+                and payment["provider"] == "telegram_stars"
+                and payment["currency"] == "XTR"
+                and payment["tg_id"] == query.from_user.id
+            )
+        except (ValueError, IndexError, TypeError):
+            valid = False
+        await query.answer(ok=valid, error_message=None if valid else "Счёт недействителен или уже обработан.")
 
     @dp.message(F.successful_payment)
     async def successful_payment(message: Message):
         sp = message.successful_payment
         try:
             payment_id = int(sp.invoice_payload.split(":")[-1])
-            tg_id, code = pending_stars.pop(payment_id)
+            payment = await get_payment(cfg.database_path, payment_id)
+            if not payment or payment["status"] != "pending" or payment["provider"] != "telegram_stars":
+                raise RuntimeError("Unknown or already processed Stars payment")
+            if payment["tg_id"] != message.from_user.id:
+                raise RuntimeError("Stars payment user mismatch")
+            code = payment["plan_code"]
+            tg_id = payment["tg_id"]
             plan = PLANS[code]
             async with XUIClient(cfg) as xui:
                 expiry = datetime.now(timezone.utc) + timedelta(days=plan["days"])
