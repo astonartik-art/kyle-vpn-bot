@@ -277,7 +277,7 @@ async def main():
         if not created:
             await call.answer("Недостаточно средств на балансе.", show_alert=True)
             return
-                await call.message.edit_text(
+        await call.message.edit_text(
             f"<b>Подарок куплен 🎁</b>\nТариф: {plan['title']}\nКод: <code>{created}</code>\n\n"
             "Отправь этот код другу. Он активирует его командой /gift КОД.",
             parse_mode="HTML",
@@ -378,7 +378,6 @@ async def main():
                 cfg.database_path, payment_id, call.from_user.id, code, plan["days"],
                 key.split("@",1)[0].split("://",1)[-1], f"balance-{payment_id}", expiry
             )
-            await reward_referrer_purchase(cfg.database_path, call.from_user.id)
             await call.message.answer(f"Оплата с баланса прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
             if not provisioned:
@@ -483,7 +482,7 @@ async def main():
                 cfg.database_path, payment_id, tg_id, code, plan["days"],
                 key.split("@",1)[0].split("://",1)[-1], sp.telegram_payment_charge_id, expiry
             )
-                        await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
+            await message.answer(f"Оплата прошла!\n\nТвой ключ:\n<code>{key}</code>", parse_mode="HTML")
         except Exception:
             log.exception("Stars fulfillment failed; payment_id=%s claimed=%s", payment_id, claimed)
             await message.answer("Оплата получена, но выдача подключения требует проверки. Платёж сохранён для восстановления; не оплачивай повторно.")
