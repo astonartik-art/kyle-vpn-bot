@@ -4628,6 +4628,17 @@ async def bonus_transfer_confirm(callback: CallbackQuery):
         return
 
     sender_id = callback.from_user.id
+    pending = BONUS_TRANSFER_SESSIONS.get(sender_id)
+    if (
+        not pending
+        or pending.get("step") != "confirm"
+        or pending.get("recipient_id") != recipient_id
+        or pending.get("amount") != amount
+    ):
+        await callback.answer("Подтверждение устарело. Начни перевод заново.", show_alert=True)
+        return
+    # Consume the pending confirmation before the first await: duplicate taps cannot replay it.
+    BONUS_TRANSFER_SESSIONS.pop(sender_id, None)
     if recipient_id == sender_id or amount < 1 or amount > 1000:
         await callback.answer("Некорректные параметры перевода.", show_alert=True)
         return
@@ -7474,7 +7485,8 @@ async def bonus_transfer_input(message: Message):
             return
         recipient_id = int(session["recipient_id"])
         recipient_name = session["recipient_name"]
-        BONUS_TRANSFER_SESSIONS.pop(message.from_user.id, None)
+        session["step"] = "confirm"
+        session["amount"] = amount
         await message.answer(
             "🔎 <b>ПРОВЕРЬ ПЕРЕВОД</b>\n\n"
             f"Получатель: <b>{escape(recipient_name)}</b>\n"
