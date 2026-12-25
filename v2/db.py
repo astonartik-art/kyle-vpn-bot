@@ -319,9 +319,16 @@ async def activate_gift(path: str, code: str, recipient_tg_id: int):
         gift = await cur.fetchone()
         if not gift or gift["owner_tg_id"] == recipient_tg_id:
             return None
-        cur = await db.execute("UPDATE gifts SET status='activated',recipient_tg_id=? WHERE code=? AND status='pending'",
+        cur = await db.execute("UPDATE gifts SET status='processing',recipient_tg_id=? WHERE code=? AND status='pending'",
                                (recipient_tg_id,code))
         if cur.rowcount != 1:
             return None
         await db.commit()
         return dict(gift)
+
+
+async def complete_gift(path: str, code: str, success: bool):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("UPDATE gifts SET status=? WHERE code=? AND status='processing'",
+                         ("activated" if success else "pending", code))
+        await db.commit()
