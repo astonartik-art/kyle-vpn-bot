@@ -9,7 +9,7 @@ from db import (
     init_db, upsert_user, create_payment, claim_payment,
     finalize_payment_and_grant, get_subscription, get_profile_data,
     claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
-    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette,
+    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette, attach_referral, reward_referrer_purchase,
 )
 
 
@@ -39,6 +39,15 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sub["vless_uuid"], "uuid-101")
         profile = await get_profile_data(self.path, 101)
         self.assertEqual(profile["balance_rub"], 7)
+
+    async def test_referral_rewards_are_once_only(self):
+        self.assertTrue(await attach_referral(self.path, 101, 202))
+        self.assertFalse(await attach_referral(self.path, 101, 202))
+        self.assertTrue(await reward_referrer_purchase(self.path, 202))
+        self.assertFalse(await reward_referrer_purchase(self.path, 202))
+        profile = await get_profile_data(self.path, 101)
+        self.assertEqual(profile["balance_rub"], 30)
+        self.assertEqual(profile["referrals"], 1)
 
     async def test_daily_bonus_and_promo_are_not_repeatable(self):
         self.assertTrue(await claim_daily_bonus(self.path, 101))
