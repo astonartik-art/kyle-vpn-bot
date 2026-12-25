@@ -50,6 +50,8 @@ dp = Dispatcher()
 
 # Active support category per user while they compose a support request.
 SUPPORT_SESSIONS = {}
+# Short-lived input state for bonus transfers.
+BONUS_TRANSFER_SESSIONS = {}
 
 TRIAL_HOURS = 24
 
@@ -4588,6 +4590,155 @@ async def wheel_history(callback: CallbackQuery):
     await callback.answer()
 
 
+@dp.callback_query(F.data == "bonus_transfer_start")
+async def bonus_transfer_start(callback: CallbackQuery):
+    balance = await get_bonus_balance(callback.from_user.id)
+    if balance < 1:
+        await callback.answer("На бонусном балансе пока нет средств.", show_alert=True)
+        return
+    BONUS_TRANSFER_SESSIONS[callback.from_user.id] = {"step": "recipient"}
+    await callback.message.answer(
+        "🎁 <b>ПЕРЕВОД БОНУСОВ ДРУГУ</b>\n\n"
+        f"Доступно: <b>{balance} ₽</b>\n"
+        "Отправь Telegram ID друга или его @username.\n\n"
+        "<i>Друг должен хотя бы один раз запустить KYLE VPN.</i>",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")
+        ]]),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+@dp.callback_query(F.data == "bonus_transfer_cancel")
+async def bonus_transfer_cancel(callback: CallbackQuery):
+    BONUS_TRANSFER_SESSIONS.pop(callback.from_user.id, None)
+    await callback.message.edit_text("Перевод бонусов отменён.")
+    await callback.answer()
+
+
+@dp.callback_query(F.data.startswith("bonus_transfer_confirm_"))
+async def bonus_transfer_confirm(callback: CallbackQuery):
+    try:
+        _, _, _, recipient_text, amount_text = callback.data.split("_")
+        recipient_id = int(recipient_text)
+        amount = int(amount_text)
+    except (ValueError, AttributeError):
+        await callback.answer("Некорректные данные перевода.", show_alert=True)
+        return
+
+    sender_id = callback.from_user.id
+    pending = BONUS_TRANSFER_SESSIONS.get(sender_id)
+    if (
+        not pending
+        or pending.get("step") != "confirm"
+        or pending.get("recipient_id") != recipient_id
+        or pending.get("amount") != amount
+    ):
+        await callback.answer("Подтверждение устарело. Начни перевод заново.", show_alert=True)
+        return
+    # Consume the pending confirmation before the first await: duplicate taps cannot replay it.
+    BONUS_TRANSFER_SESSIONS.pop(sender_id, None)
+    if recipient_id == sender_id or amount < 1 or amount > 1000:
+        await callback.answer("Некорректные параметры перевода.", show_alert=True)
+        return
+
+    try:
+        async with aiosqlite.connect(DB_NAME) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?", (sender_id,)
+            )
+            sender = await cursor.fetchone()
+            cursor = await db.execute(
+                "SELECT first_name FROM users WHERE tg_id = ?", (recipient_id,)
+            )
+            recipient = await cursor.fetchone()
+            if not sender or not recipient:
+                await db.rollback()
+                await callback.answer("Отправитель или получатель не найден.", show_alert=True)
+                return
+
+            balance = int(sender[0] or 0)
+            if balance < amount:
+                await db.rollback()
+                await callback.answer("Недостаточно бонусов. Обнови профиль.", show_alert=True)
+                return
+
+            cursor = await db.execute(
+                "SELECT COUNT(*) FROM bonus_transactions "
+                "WHERE tg_id = ? AND amount < 0 AND reason LIKE 'Перевод бонусов пользователю%' "
+                "AND created_at >= datetime('now', '-1 day')",
+                (sender_id,)
+            )
+            transfer_count = int((await cursor.fetchone())[0] or 0)
+            if transfer_count >= 3:
+                await db.rollback()
+                await callback.answer("Достигнут лимит: не более 3 переводов за 24 часа.", show_alert=True)
+                return
+
+            cursor = await db.execute(
+                "SELECT COALESCE(SUM(-amount), 0) FROM bonus_transactions "
+                "WHERE tg_id = ? AND amount < 0 AND reason LIKE 'Перевод бонусов пользователю%' "
+                "AND created_at >= datetime('now', '-1 day')",
+                (sender_id,)
+            )
+            sent_today = int((await cursor.fetchone())[0] or 0)
+            if sent_today + amount > 3000:
+                await db.rollback()
+                await callback.answer("Лимит переводов за 24 часа — 3000 ₽.", show_alert=True)
+                return
+
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) - ? WHERE tg_id = ?",
+                (amount, sender_id)
+            )
+            await db.execute(
+                "UPDATE users SET balance = COALESCE(balance, 0) + ? WHERE tg_id = ?",
+                (amount, recipient_id)
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (sender_id, -amount, f"Перевод бонусов пользователю {recipient_id}")
+            )
+            await db.execute(
+                "INSERT INTO bonus_transactions (tg_id, amount, reason) VALUES (?, ?, ?)",
+                (recipient_id, amount, f"Получен перевод бонусов от пользователя {sender_id}")
+            )
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?", (sender_id,)
+            )
+            sender_balance = int((await cursor.fetchone())[0] or 0)
+            cursor = await db.execute(
+                "SELECT balance FROM users WHERE tg_id = ?", (recipient_id,)
+            )
+            recipient_balance = int((await cursor.fetchone())[0] or 0)
+            await db.commit()
+    except Exception as exc:
+        print(f"Bonus transfer failed for {sender_id}: {str(exc)[:220]}")
+        await callback.answer("Не удалось выполнить перевод. Балансы не изменены.", show_alert=True)
+        return
+
+    await callback.message.edit_text(
+        "✅ <b>ПЕРЕВОД ВЫПОЛНЕН</b>\n\n"
+        f"Переведено: <b>{amount} ₽</b>\n"
+        f"Остаток на твоём балансе: <b>{sender_balance} ₽</b>",
+        parse_mode="HTML"
+    )
+    try:
+        await bot.send_message(
+            recipient_id,
+            "🎁 <b>ТЕБЕ ПЕРЕВЕЛИ БОНУСЫ KYLE VPN!</b>\n"
+            f"Получено: <b>+{amount} ₽</b>\n"
+            f"От пользователя: <code>{sender_id}</code>\n"
+            f"Твой бонусный баланс: <b>{recipient_balance} ₽</b>",
+            parse_mode="HTML"
+        )
+    except Exception as exc:
+        print(f"Bonus transfer notification failed for {recipient_id}: {str(exc)[:180]}")
+    await callback.answer("Бонусы переведены!")
+
+
 @dp.message(Command("profile"))
 @dp.callback_query(F.data == "profile")
 async def profile(event):
@@ -4742,6 +4893,7 @@ async def profile(event):
             InlineKeyboardButton(text="📜 История покупок", callback_data="payment_history"),
             InlineKeyboardButton(text="💰 История бонусов", callback_data="bonus_history")
         ],
+        [InlineKeyboardButton(text="🎁 Перевести бонусы другу", callback_data="bonus_transfer_start")],
         [
             InlineKeyboardButton(text="🔄 Обновить", callback_data="profile"),
             InlineKeyboardButton(text="🏠 Главное меню", callback_data="home")
@@ -7263,6 +7415,94 @@ async def start_miniapp_api():
     await site.start()
     print(f"KYLE VPN Mini App API listening on port {port}")
     return runner
+
+
+@dp.message()
+async def bonus_transfer_input(message: Message):
+    session = BONUS_TRANSFER_SESSIONS.get(message.from_user.id)
+    if not session or not message.text or message.text.startswith("/"):
+        return
+
+    value = message.text.strip()
+    if session.get("step") == "recipient":
+        recipient = None
+        async with aiosqlite.connect(DB_NAME) as db:
+            db.row_factory = aiosqlite.Row
+            if value.startswith("@"):
+                cursor = await db.execute(
+                    "SELECT tg_id, first_name, username FROM users WHERE lower(username) = lower(?)",
+                    (value[1:],)
+                )
+            elif value.isdigit():
+                cursor = await db.execute(
+                    "SELECT tg_id, first_name, username FROM users WHERE tg_id = ?",
+                    (int(value),)
+                )
+            else:
+                await message.answer("❌ Введи числовой Telegram ID или @username.")
+                return
+            recipient = await cursor.fetchone()
+
+        if not recipient:
+            await message.answer(
+                "❌ Не нашёл такого пользователя. Он должен открыть бота хотя бы один раз.\n"
+                "Попробуй ещё раз или нажми «Отмена»."
+            )
+            return
+        if int(recipient["tg_id"]) == message.from_user.id:
+            await message.answer("❌ Нельзя переводить бонусы самому себе. Укажи другого пользователя.")
+            return
+
+        session["recipient_id"] = int(recipient["tg_id"])
+        session["recipient_name"] = recipient["first_name"] or (
+            "@" + recipient["username"] if recipient["username"] else "пользователь"
+        )
+        session["step"] = "amount"
+        await message.answer(
+            f"Получатель: <b>{escape(session['recipient_name'])}</b>\n"
+            f"ID: <code>{session['recipient_id']}</code>\n\n"
+            "Теперь отправь сумму перевода целым числом от 1 до 1000 ₽.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")
+            ]]),
+            parse_mode="HTML"
+        )
+        return
+
+    if session.get("step") == "amount":
+        if not value.isdigit():
+            await message.answer("❌ Укажи сумму целым числом от 1 до 1000 ₽.")
+            return
+        amount = int(value)
+        if amount < 1 or amount > 1000:
+            await message.answer("❌ За один перевод можно отправить от 1 до 1000 ₽.")
+            return
+        balance = await get_bonus_balance(message.from_user.id)
+        if amount > balance:
+            await message.answer(f"❌ Недостаточно бонусов. Сейчас доступно: <b>{balance} ₽</b>.")
+            return
+        recipient_id = int(session["recipient_id"])
+        recipient_name = session["recipient_name"]
+        session["step"] = "confirm"
+        session["amount"] = amount
+        await message.answer(
+            "🔎 <b>ПРОВЕРЬ ПЕРЕВОД</b>\n\n"
+            f"Получатель: <b>{escape(recipient_name)}</b>\n"
+            f"Telegram ID: <code>{recipient_id}</code>\n"
+            f"Сумма: <b>{amount} ₽</b>\n"
+            f"Твой баланс после перевода: <b>{balance - amount} ₽</b>\n\n"
+            "После подтверждения отменить перевод будет нельзя.",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(
+                    text="✅ Подтвердить перевод",
+                    callback_data=f"bonus_transfer_confirm_{recipient_id}_{amount}"
+                )],
+                [InlineKeyboardButton(text="❌ Отмена", callback_data="bonus_transfer_cancel")]
+            ]),
+            parse_mode="HTML"
+        )
+
+
 
 
 async def main():
