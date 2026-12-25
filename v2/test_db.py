@@ -9,7 +9,7 @@ from db import (
     init_db, upsert_user, create_payment, claim_payment,
     finalize_payment_and_grant, get_subscription, get_profile_data,
     claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
-    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette, attach_referral, reward_referrer_purchase,
+    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant, spin_roulette, attach_referral, reward_referrer_purchase, create_gift_from_balance,
 )
 
 
@@ -74,6 +74,17 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
         prize = await spin_roulette(self.path, 101)
         self.assertIn(prize, (0, 5, 10, 20, 50))
         self.assertIsNone(await spin_roulette(self.path, 101))
+
+    async def test_paid_gift_purchase_debits_balance_and_creates_code(self):
+        await create_promo(self.path, "GIFTCOIN", 200, 1)
+        self.assertTrue(await redeem_promo(self.path, 101, "GIFTCOIN"))
+        code = await create_gift_from_balance(self.path, 101, "1m", 149, "PAIDGIFT1")
+        self.assertEqual(code, "PAIDGIFT1")
+        self.assertIsNone(await create_gift_from_balance(self.path, 202, "1m", 149, "NOFUNDS"))
+        profile = await get_profile_data(self.path, 101)
+        self.assertEqual(profile["balance_rub"], 51)
+        gift = await activate_gift(self.path, "PAIDGIFT1", 202)
+        self.assertIsNotNone(gift)
 
     async def test_gift_code_can_only_be_reserved_once(self):
         await create_gift(self.path, "GIFT123", 101, "1m")
