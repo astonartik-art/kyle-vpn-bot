@@ -379,3 +379,34 @@ async def release_payment_claim(path: str, payment_id: int):
     async with aiosqlite.connect(path) as db:
         await db.execute("UPDATE payments SET status='pending' WHERE id=? AND status='processing'", (payment_id,))
         await db.commit()
+
+
+async def create_balance_payment(path: str, tg_id: int, plan_code: str, amount: int):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute("UPDATE users SET balance_rub=balance_rub-? WHERE tg_id=? AND balance_rub>=?",
+                               (amount,tg_id,amount))
+        if cur.rowcount != 1:
+            await db.rollback()
+            return None
+        cur = await db.execute(
+            """INSERT INTO payments(tg_id,plan_code,amount,currency,provider,status,created_at)
+               VALUES(?,?,?,'BAL','balance','processing',?)""",
+            (tg_id,plan_code,amount,now_iso())
+        )
+        await db.commit()
+        return cur.lastrowid
+
+
+async def refund_balance_payment(path: str, payment_id: int):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute("SELECT tg_id,amount,status,provider FROM payments WHERE id=?", (payment_id,))
+        row = await cur.fetchone()
+        if not row or row[2] != "processing" or row[3] != "balance":
+            await db.rollback()
+            return False
+        await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (row[1],row[0]))
+        await db.execute("UPDATE payments SET status='failed' WHERE id=? AND status='processing'", (payment_id,))
+        await db.commit()
+        return True
