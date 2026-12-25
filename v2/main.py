@@ -9,7 +9,7 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiohttp import web
 
 from config import Config
-from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment
+from db import init_db, upsert_user, get_subscription, create_payment, get_payment, claim_payment, subscription_purchase_blocked, calculate_expiry, finalize_payment_and_grant, grant_subscription, attach_referral, reward_referrer_purchase, get_profile_data, claim_daily_bonus, redeem_promo, create_gift, activate_gift, complete_gift, admin_add_balance, create_promo, release_payment_claim, create_balance_payment, refund_balance_payment, finalize_gift_and_grant
 from xui import XUIClient
 
 logging.basicConfig(level=logging.INFO)
@@ -94,9 +94,11 @@ async def main():
         try:
             async with XUIClient(cfg) as xui:
                 key = await xui.provision(message.from_user.id, expiry)
-            await grant_subscription(cfg.database_path, message.from_user.id, gift_data["plan_code"], plan["days"],
-                                     key.split("@",1)[0].split("://",1)[-1], expiry)
-            await complete_gift(cfg.database_path, parts[1].strip(), True)
+            await finalize_gift_and_grant(
+                cfg.database_path, parts[1].strip(), message.from_user.id,
+                gift_data["plan_code"], plan["days"],
+                key.split("@",1)[0].split("://",1)[-1], expiry
+            )
             await message.answer("Вы успешно активировали подарок 🎁\n\n"
                                  f"<code>{key}</code>", parse_mode="HTML")
         except Exception:
