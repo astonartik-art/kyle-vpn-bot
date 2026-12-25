@@ -4748,14 +4748,21 @@ async def bonus_transfer_confirm(callback: CallbackQuery):
         parse_mode="HTML"
     )
     try:
-        await bot.send_message(
+        recipient_notice = await bot.send_message(
             recipient_id,
+            "🎄 <b>KYLE VPN · НОВОГОДНИЙ СЕЗОН</b>\n"
+            "✧ ━━━━━━━━━━━━━ ❄️ ━━━━━━━━━━━━━ ✧\n"
             "🎁 <b>ТЕБЕ ПЕРЕВЕЛИ БОНУСЫ KYLE VPN!</b>\n"
             f"Получено: <b>+{amount} ₽</b>\n"
             f"От пользователя: <code>{sender_id}</code>\n"
-            f"Твой бонусный баланс: <b>{recipient_balance} ₽</b>",
+            f"Твой бонусный баланс: <b>{recipient_balance} ₽</b>\n\n"
+            "❄️ С теплом, KYLE VPN ✦",
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="ок", callback_data="bonus_transfer_done")
+            ]]),
             parse_mode="HTML"
         )
+        await remember_bot_message(recipient_id, recipient_notice.message_id)
     except Exception as exc:
         print(f"Bonus transfer notification failed for {recipient_id}: {str(exc)[:180]}")
     await callback.answer("Бонусы переведены!")
