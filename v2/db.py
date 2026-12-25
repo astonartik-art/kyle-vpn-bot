@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS roulette_claims (
     claimed_at TEXT NOT NULL,
     prize_rub INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trial_claims (
+    tg_id INTEGER PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'processing',
+    claimed_at TEXT NOT NULL
+);
 """
 
 def now_iso():
@@ -525,3 +530,40 @@ async def create_gift_from_balance(path: str, owner_tg_id: int, plan_code: str,
         )
         await db.commit()
         return gift_code
+
+
+async def claim_trial(path: str, tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        try:
+            await db.execute("INSERT INTO trial_claims(tg_id,status,claimed_at) VALUES(?,'processing',?)",
+                             (tg_id,now_iso()))
+            await db.commit()
+            return True
+        except aiosqlite.IntegrityError:
+            return False
+
+
+async def finalize_trial(path: str, tg_id: int, vless_uuid: str, expires_at):
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        await db.execute("BEGIN IMMEDIATE")
+        cur = await db.execute("SELECT status FROM trial_claims WHERE tg_id=?", (tg_id,))
+        row = await cur.fetchone()
+        if not row or row["status"] != "processing":
+            await db.rollback()
+            raise RuntimeError("Trial claim is not pending")
+        now = datetime.now(timezone.utc)
+        await db.execute("UPDATE subscriptions SET status='expired' WHERE tg_id=? AND status='active'", (tg_id,))
+        await db.execute(
+            """INSERT INTO subscriptions(tg_id,plan_code,starts_at,expires_at,status,vless_uuid)
+               VALUES(?, 'trial', ?, ?, 'active', ?)""",
+            (tg_id,now.isoformat(),expires_at.isoformat(),vless_uuid)
+        )
+        await db.execute("UPDATE trial_claims SET status='activated' WHERE tg_id=?", (tg_id,))
+        await db.commit()
+
+
+async def release_trial_claim(path: str, tg_id: int):
+    async with aiosqlite.connect(path) as db:
+        await db.execute("DELETE FROM trial_claims WHERE tg_id=? AND status='processing'", (tg_id,))
+        await db.commit()
