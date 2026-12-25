@@ -135,3 +135,29 @@ async def get_payment(path: str, payment_id: int):
         cur = await db.execute("SELECT * FROM payments WHERE id=?", (payment_id,))
         row = await cur.fetchone()
         return dict(row) if row else None
+
+
+async def subscription_purchase_blocked(path: str, tg_id: int, lock_days: int = 3):
+    """Return remaining subscription time when renewal is still locked."""
+    sub = await get_subscription(path, tg_id)
+    if not sub:
+        return None
+    expiry = datetime.fromisoformat(sub["expires_at"])
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    remaining = expiry - datetime.now(timezone.utc)
+    if remaining > __import__("datetime").timedelta(days=lock_days):
+        return remaining
+    return None
+
+
+async def claim_payment(path: str, payment_id: int, expected_provider: str):
+    """Atomically claim a pending payment so duplicate callbacks cannot provision twice."""
+    async with aiosqlite.connect(path) as db:
+        cur = await db.execute(
+            """UPDATE payments SET status='processing'
+               WHERE id=? AND status='pending' AND provider=?""",
+            (payment_id, expected_provider)
+        )
+        await db.commit()
+        return cur.rowcount == 1
