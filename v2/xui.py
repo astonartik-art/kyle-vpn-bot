@@ -34,9 +34,23 @@ class XUIClient:
         else:
             if not self.cfg.xui_username or not self.cfg.xui_password:
                 raise RuntimeError("Для XUI_AUTH_MODE=session задайте XUI_USERNAME и XUI_PASSWORD в Railway")
+            # 3X-UI v3.x protects POST /login with CSRF. Obtain the
+            # session cookie + CSRF token first, then replay the token.
+            async with self.session.get(f"{self.base}/csrf-token") as csrf_response:
+                csrf_body = await csrf_response.text()
+                if csrf_response.status >= 400:
+                    raise RuntimeError(f"3X-UI CSRF bootstrap HTTP {csrf_response.status}")
+                try:
+                    csrf_result = json.loads(csrf_body)
+                except ValueError:
+                    raise RuntimeError("3X-UI CSRF endpoint returned invalid JSON")
+                csrf_token = (csrf_result.get("obj") if isinstance(csrf_result, dict) else "") or ""
+                if not csrf_token:
+                    raise RuntimeError("3X-UI did not return a CSRF token")
             async with self.session.post(
                 f"{self.base}/login",
-                data={"username": self.cfg.xui_username, "password": self.cfg.xui_password},
+                json={"username": self.cfg.xui_username, "password": self.cfg.xui_password},
+                headers={"X-CSRF-Token": csrf_token},
             ) as response:
                 body = await response.text()
                 if response.status >= 400:
@@ -47,6 +61,7 @@ class XUIClient:
                     raise RuntimeError("3X-UI login returned invalid JSON")
                 if isinstance(result, dict) and result.get("success") is False:
                     raise RuntimeError("3X-UI rejected panel credentials")
+            self.session.headers.update({"X-CSRF-Token": csrf_token})
         self._logged_in = True
 
     async def request(self, method, path, payload=None):
