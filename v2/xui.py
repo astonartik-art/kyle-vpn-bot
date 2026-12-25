@@ -139,4 +139,4 @@ class XUIClient:
         query = f"type={stream.get('network','tcp')}&encryption=none&security=reality&pbk={public_key}&fp=chrome&sni={sni}&sid={short_id}&spx=%2F"
         if flow:
             query += f"&flow={flow}"
-        return f"vless://{client_id}@{self.cfg.xui_server_address}:{port}?{query}#KYLE%20VPN"
+        return f"vless://{client_id}@{self.cfg.xui_server_address}:{port}?{query}#KYLE%20VPN%20%7C%20Premium"
