@@ -950,9 +950,20 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
     spider_x = settings.get("spiderX") or "/"
     network = stream.get("network") or "tcp"
     port = int(inbound.get("port") or 0)
+    security = (stream.get("security") or "").lower()
+    protocol = (inbound.get("protocol") or "").lower()
+    # 3X-UI 3.12.0 stores the client's flow per inbound and clears it when
+    # the inbound does not support TLS flow or has DisableFlow enabled.
+    # Do not issue a Vision key that the panel will silently strip.
+    flow_allowed = (
+        protocol == "vless"
+        and security == "reality"
+        and network == "tcp"
+        and not bool(inbound.get("disableFlow"))
+    )
 
-    if not port or stream.get("security") != "reality" or not public_key or not sni or not short_id:
-        raise RuntimeError("Не удалось прочитать параметры VLESS REALITY из inbound")
+    if protocol != "vless" or not port or security != "reality" or not public_key or not sni or not short_id:
+        raise RuntimeError("Inbound должен быть VLESS REALITY с корректными ключом, SNI и Short ID")
 
     email = f"kyle_{tg_id}"
     expiry_ms = int(expiry.timestamp() * 1000)
@@ -988,7 +999,9 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
         # Send the complete client record. Some 3X-UI builds replace the
         # stored client object on update; a partial body can silently clear
         # flow and break Reality connections after UUID rotation.
-        client_flow = existing_client.get("flow") or XUI_FLOW
+        client_flow = (
+            (existing_client.get("flow") or XUI_FLOW) if flow_allowed else ""
+        )
         update_payload = dict(existing_client)
         update_payload.update({
             "email": email,
@@ -1029,7 +1042,7 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
             )
     else:
         client_uuid = str(uuid.uuid4())
-        client_flow = XUI_FLOW
+        client_flow = XUI_FLOW if flow_allowed else ""
         await xui_request("POST", "clients/add", {
             "client": {
                 "email": email, "id": client_uuid, "flow": client_flow,
@@ -1039,6 +1052,29 @@ async def ensure_vpn_client(tg_id, expiry, rotate_key=False):
             },
             "inboundIds": [int(XUI_INBOUND_ID)]
         })
+
+        # Verify the newly created client as well. A successful API response
+        # alone is not enough if this panel build normalizes client fields.
+        verified_result = await xui_request(
+            "GET", f"inbounds/get/{int(XUI_INBOUND_ID)}"
+        )
+        verified_inbound = verified_result.get("obj") or {}
+        if isinstance(verified_inbound, list):
+            verified_inbound = verified_inbound[0] if verified_inbound else {}
+        verified_clients = _as_dict(verified_inbound.get("settings")).get("clients") or []
+        verified_client = next(
+            (item for item in verified_clients
+             if isinstance(item, dict) and item.get("email") == email),
+            None
+        )
+        if (
+            not verified_client
+            or str(verified_client.get("id")) != client_uuid
+            or (verified_client.get("flow") or "") != (client_flow or "")
+        ):
+            raise RuntimeError(
+                "3X-UI создал клиента, но не подтвердил UUID и Flow подключения."
+            )
 
     query_params = {
         "type": network, "encryption": "none", "security": "reality",
