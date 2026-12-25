@@ -9,7 +9,7 @@ from db import (
     init_db, upsert_user, create_payment, claim_payment,
     finalize_payment_and_grant, get_subscription, get_profile_data,
     claim_daily_bonus, create_promo, redeem_promo, create_balance_payment,
-    refund_balance_payment, activate_gift, create_gift, complete_gift,
+    refund_balance_payment, activate_gift, create_gift, complete_gift, finalize_gift_and_grant,
 )
 
 
@@ -67,8 +67,12 @@ class DatabaseFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(gift)
         self.assertIsNone(await activate_gift(self.path, "GIFT123", 101))
         self.assertIsNone(await activate_gift(self.path, "GIFT123", 202))
-        await complete_gift(self.path, "GIFT123", True)
+        from datetime import datetime, timedelta, timezone
+        expiry = datetime.now(timezone.utc) + timedelta(days=30)
+        await finalize_gift_and_grant(self.path, "GIFT123", 202, "1m", 30, "uuid-202", expiry)
         self.assertIsNone(await activate_gift(self.path, "GIFT123", 202))
+        sub = await get_subscription(self.path, 202)
+        self.assertEqual(sub["vless_uuid"], "uuid-202")
 
 
 if __name__ == "__main__":
