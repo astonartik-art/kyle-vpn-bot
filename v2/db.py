@@ -1,6 +1,6 @@
 import aiosqlite
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
@@ -161,3 +161,44 @@ async def claim_payment(path: str, payment_id: int, expected_provider: str):
         )
         await db.commit()
         return cur.rowcount == 1
+
+
+async def calculate_expiry(path: str, tg_id: int, days: int):
+    sub = await get_subscription(path, tg_id)
+    now = datetime.now(timezone.utc)
+    start = now
+    if sub:
+        previous = datetime.fromisoformat(sub["expires_at"])
+        if previous.tzinfo is None:
+            previous = previous.replace(tzinfo=timezone.utc)
+        if previous > now:
+            start = previous
+    return start + timedelta(days=days)
+
+
+async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, plan_code: str,
+                                     days: int, vless_uuid: str, charge_id: str = "", expires_at=None):
+    """Atomically mark a claimed payment paid and create its subscription."""
+    expires = expires_at or await calculate_expiry(path, tg_id, days)
+    async with aiosqlite.connect(path) as db:
+        db.row_factory = aiosqlite.Row
+        cur = await db.execute("SELECT status,tg_id FROM payments WHERE id=?", (payment_id,))
+        payment = await cur.fetchone()
+        if not payment or payment["status"] != "processing" or payment["tg_id"] != tg_id:
+            raise RuntimeError("Payment is not processing or owner mismatch")
+        now = datetime.now(timezone.utc)
+        await db.execute("UPDATE subscriptions SET status='expired' WHERE tg_id=? AND status='active'", (tg_id,))
+        await db.execute(
+            """INSERT INTO subscriptions(tg_id,plan_code,starts_at,expires_at,status,vless_uuid)
+               VALUES(?,?,?,?, 'active', ?)""",
+            (tg_id, plan_code, now.isoformat(), expires.isoformat(), vless_uuid)
+        )
+        cur = await db.execute(
+            """UPDATE payments SET status='paid',provider_charge_id=?,paid_at=?
+               WHERE id=? AND status='processing'""",
+            (charge_id or None, now.isoformat(), payment_id)
+        )
+        if cur.rowcount != 1:
+            raise RuntimeError("Payment finalization race")
+        await db.commit()
+    return expires
