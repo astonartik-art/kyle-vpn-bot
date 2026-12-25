@@ -603,7 +603,7 @@ async def main():
                 plan["days"], key.split("@", 1)[0].split("://", 1)[-1],
                 f"manual-{payment_id}", expiry
             )
-                        await bot.send_message(
+            await bot.send_message(
                 payment["tg_id"],
                 f"Оплата подтверждена!\n\nТвой ключ:\n<code>{key}</code>",
                 parse_mode="HTML"
