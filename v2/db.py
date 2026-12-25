@@ -206,7 +206,7 @@ async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, pla
     expires = expires_at or await calculate_expiry(path, tg_id, days)
     async with aiosqlite.connect(path) as db:
         db.row_factory = aiosqlite.Row
-        cur = await db.execute("SELECT status,tg_id FROM payments WHERE id=?", (payment_id,))
+        cur = await db.execute("SELECT status,tg_id,amount,currency FROM payments WHERE id=?", (payment_id,))
         payment = await cur.fetchone()
         if not payment or payment["status"] != "processing" or payment["tg_id"] != tg_id:
             raise RuntimeError("Payment is not processing or owner mismatch")
@@ -224,6 +224,10 @@ async def finalize_payment_and_grant(path: str, payment_id: int, tg_id: int, pla
         )
         if cur.rowcount != 1:
             raise RuntimeError("Payment finalization race")
+        if payment["currency"] == "RUB":
+            cashback = int(payment["amount"] * 0.05)
+            if cashback:
+                await db.execute("UPDATE users SET balance_rub=balance_rub+? WHERE tg_id=?", (cashback,tg_id))
         await db.commit()
     return expires
 
